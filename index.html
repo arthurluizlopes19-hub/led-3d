@@ -100,6 +100,8 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 #home{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:auto}
 #home[hidden]{display:none}
 .hw{max-width:1180px;margin:0 auto;padding:clamp(24px,5vw,56px) max(4vw,16px) 60px}
+a.hback{display:inline-flex;align-items:center;min-height:40px;color:var(--mut);text-decoration:none;font-weight:600;margin-bottom:8px}
+a.hback:hover{color:var(--ink)}
 .ht{font:700 clamp(34px,6vw,52px)/1.05 Oswald,sans-serif;margin:0}
 .hs{color:var(--mut);margin:6px 0 22px}
 .new{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;background:var(--pn);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:26px}
@@ -122,6 +124,7 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 </style>
 <section id="home" aria-label="Biblioteca de projetos">
   <div class="hw">
+    <a class="hback" id="hback" href="../" hidden>← Arthur Luiz Digital</a>
     <h1 class="ht">Meus LEDs</h1>
     <p class="hs">Abra um projeto salvo ou crie um novo. Tudo fica salvo neste aparelho, inclusive os vídeos.</p>
     <div class="new">
@@ -3134,6 +3137,7 @@ $('goHome').onclick=showHome;
 $('pname').addEventListener('input',()=>{const p=proj();if(!p)return;p.name=$('pname').value.slice(0,60)||'Sem nome';persist()});
 
 const homeOn=()=>!$('home').hidden;
+if(/\/led3d\/?(index\.html)?$/.test(location.pathname))$('hback').hidden=false;
 undoUI();renderHome();
 document.fonts&&document.fonts.ready.then(drawIf);
 function loop(t){requestAnimationFrame(loop);if(homeOn())return;if(cfg.src==='anim')drawAnim(t);orbit.update();renderer.render(scene,cam)}
