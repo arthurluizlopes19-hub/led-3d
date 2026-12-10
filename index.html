@@ -312,6 +312,10 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
       <button class="b" id="jLoad">Aplicar texto colado</button>
     </div>
     <p class="note" id="jMsg">Tudo fica salvo neste navegador automaticamente, inclusive o vídeo.</p>
+    <h3>Organização do mapa</h3>
+    <p class="note" id="ovl"></p>
+    <div class="row"><button class="b pri" id="pack">Organizar o mapa sem sobreposição</button></div>
+    <p class="note">Cada placa precisa do seu próprio pedaço do mapa. Se duas placas usam o mesmo pedaço, elas mostram a mesma imagem.</p>
     <div class="row"><button class="b dng" id="reset">Trocar pelas 14 placas do modelo</button></div>
   </section>
 </aside>
@@ -2966,7 +2970,7 @@ function fillForm(onlyPos){
   const l=cur();$('ed-empty').hidden=!!l;$('ed').hidden=!l;if(!l)return;
   for(const f of (onlyPos?['x','y','z','ry','rx']:F)){const el=$('f-'+f);if(document.activeElement!==el)el.value=l[f]}
   $('ed-title').textContent=l.name;
-  vidUI();const k=K();$('ed-meta').textContent=`Tamanho físico: ${(l.w*k).toFixed(2)} × ${(l.h*k).toFixed(2)} m · ${(l.w*l.h).toLocaleString('pt-BR')} pixels`;
+  vidUI();const k=K(),ov=leds.filter(o=>o!==l&&hit2(o,l)).map(o=>o.name);$('ed-meta').textContent=`Tamanho físico: ${(l.w*k).toFixed(2)} × ${(l.h*k).toFixed(2)} m · ${(l.w*l.h).toLocaleString('pt-BR')} pixels`+(ov.length?` · Atenção: usa a mesma área do mapa que ${ov.slice(0,3).join(', ')}${ov.length>3?'…':''}. Use "Organizar o mapa" na aba Mapa.`:'');
 }
 for(const f of F)$('f-'+f).addEventListener('input',e=>{
   const l=cur();if(!l)return;const v=e.target.value;
@@ -2978,22 +2982,38 @@ for(const f of F)$('f-'+f).addEventListener('input',e=>{
   else l[f]=num(v,l[f]);
   if(['w','h','mx','my'].includes(f)){build(l);select(l.id,false)}else place(l);
   if(['w','h'].includes(f))fillForm();
-  if(cfg.src==='map')drawTest();renderList();save();
+  if(cfg.src==='map')drawTest();renderList();ovlUI();save();
 });
 function nudge(dz){const l=cur();if(!l)return;l.z=r2(l.z+dz);place(l);fillForm(true);renderList();save()}
 $('zBack').onclick=()=>nudge(-0.25);$('zFwd').onclick=()=>nudge(0.25);
 $('floorBtn').onclick=()=>{const l=cur();if(!l)return;l.y=r2(l.h*K()/2);place(l);fillForm(true);save()};
-$('dup').onclick=()=>{const l=cur();if(!l)return;const n={...l,id:'n'+Date.now(),name:l.name+' cópia',x:r2(l.x+l.w*K()+0.2)};leds.push(n);build(n);select(n.id);drawIf();save()};
+$('dup').onclick=()=>{const l=cur();if(!l)return;const n={...l,id:'n'+Date.now(),name:l.name+' cópia',x:r2(l.x+l.w*K()+0.2)};placeInMap(n,leds);leds.push(n);ovlUI();build(n);select(n.id);drawIf();save()};
 let delArm=0;$('del').onclick=()=>{
   const l=cur();if(!l)return;
   if(Date.now()-delArm>3000){delArm=Date.now();$('del').textContent='Toque de novo para excluir';setTimeout(()=>$('del').textContent='Excluir',3000);return}
   delArm=0;$('del').textContent='Excluir';drop(l.id);leds=leds.filter(x=>x!==l);select(null,false);tab('lib');drawIf();save();
 };
+// --- recorte do mapa sem sobreposição
+const hit2=(a,b)=>a.mx<b.mx+b.w&&b.mx<a.mx+a.w&&a.my<b.my+b.h&&b.my<a.my+a.h;
+function freeSpot(w,h,others,maxW){
+  const W=Math.max(maxW||cfg.mapW,w),st=8;
+  for(let y=0;;y+=st)for(let x=0;x+w<=W;x+=st){const r={mx:x,my:y,w,h};const o=others.find(b=>hit2(r,b));if(!o)return{mx:x,my:y};x=Math.max(x,Math.ceil((o.mx+o.w)/st)*st-st)}
+}
+function placeInMap(n,others){const sp=freeSpot(n.w,n.h,others);n.mx=sp.mx;n.my=sp.my;const need=Math.max(cfg.mapH,n.my+n.h),needW=Math.max(cfg.mapW,n.mx+n.w);if(need!==cfg.mapH||needW!==cfg.mapW)setMap(needW,need)}
+function overlapping(){const s=new Set();for(let i=0;i<leds.length;i++)for(let j=i+1;j<leds.length;j++)if(hit2(leds[i],leds[j])){s.add(leds[i].id);s.add(leds[j].id)}return s}
+function ovlUI(){const n=overlapping().size;$('ovl').textContent=n?`Atenção: ${n} placas estão usando a mesma área do mapa e repetem a mesma imagem.`:'Tudo certo: cada placa tem a sua própria área no mapa.';$('ovl').style.color=n?'#ffb020':''}
+function packAll(){
+  const W=Math.max(cfg.mapW,...leds.map(l=>l.w)),placed=[];
+  for(const l of [...leds].sort((a,b)=>b.h-a.h||b.w-a.w)){const sp=freeSpot(l.w,l.h,placed,W);l.mx=sp.mx;l.my=sp.my;placed.push(l)}
+  const H=Math.max(16,...leds.map(l=>l.my+l.h)),W2=Math.max(16,...leds.map(l=>l.mx+l.w));
+  setMap(W2,H);fillForm();ovlUI();toast('Mapa organizado: cada placa agora tem a sua própria área.');
+}
+$('pack').onclick=()=>{if(!leds.length)return;packAll()};
 $('n-add').onclick=()=>{
   const w=Math.max(1,Math.round(num($('n-w').value,128))),h=Math.max(1,Math.round(num($('n-h').value,128)));
   const name=($('n-name').value.trim()||('LED '+(leds.length+1))).slice(0,40);
   const n={id:'n'+Date.now(),name,col:PAL[leds.length%PAL.length],mx:0,my:0,w,h,x:0,y:r2(h*K()/2),z:2,ry:0,rx:0,vid:null,fit:'cover'};
-  leds.push(n);build(n);$('n-name').value='';select(n.id);drawIf();save();
+  placeInMap(n,leds);leds.push(n);build(n);ovlUI();$('n-name').value='';select(n.id);drawIf();save();
 };
 function drawIf(){if(cfg.src==='map')drawTest()}
 
@@ -3023,7 +3043,7 @@ $('mfile').onchange=e=>{
 };
 for(const b of $('mfit').children)b.onclick=()=>{for(const l of selLeds()){l.fit=b.dataset.f;applyFace(l)}fillForm();save()};
 $('mVDel').onclick=()=>{for(const l of selLeds()){l.vid=null;applyFace(l)}gcClips();renderList();save()};
-$('mDup').onclick=()=>{const a=selLeds(),ids=[];a.forEach((l,i)=>{const n={...l,id:'n'+Date.now()+'_'+i,name:(l.name+' cópia').slice(0,40),z:r2(l.z+1)};leds.push(n);build(n);ids.push(n.id)});sel=new Set(ids);selId=ids[ids.length-1];refreshSel(false);drawIf();save()};
+$('mDup').onclick=()=>{const a=selLeds(),ids=[];a.forEach((l,i)=>{const n={...l,id:'n'+Date.now()+'_'+i,name:(l.name+' cópia').slice(0,40),z:r2(l.z+1)};placeInMap(n,leds);leds.push(n);build(n);ids.push(n.id)});sel=new Set(ids);selId=ids[ids.length-1];refreshSel(false);drawIf();save()};
 let mdArm=0;$('mDel').onclick=()=>{
   if(Date.now()-mdArm>3000){mdArm=Date.now();$('mDel').textContent='Toque de novo para excluir';setTimeout(()=>$('mDel').textContent='Excluir selecionadas',3000);return}
   mdArm=0;$('mDel').textContent='Excluir selecionadas';const a=new Set(sel);for(const id of a)drop(id);leds=leds.filter(l=>!a.has(l.id));clearSel();refreshSel(false);tab('lib');gcClips();drawIf();save();
@@ -3184,7 +3204,8 @@ function openProject(id){
   setSrc(c.src==='anim'?'anim':'map');cfg.src=c.src||'map';
   commit();
   $('pname').value=p.name||'';renderList();fillForm();fillMap();front();tab('lib');
-  $('home').hidden=true;
+  $('home').hidden=true;ovlUI();
+  if(overlapping().size)toast('Algumas placas usam a mesma área do mapa e por isso mostram a mesma imagem.',true,'Organizar agora',packAll);
   const key=p.legacyVideo?'video':'video:'+id;
   const site=()=>{if(pid===id&&p.video&&typeof p.video.url==='string'){useVideo(null,p.video.name||'vídeo',p.video.url);if(c.src!=='vid')setSrc(c.src==='anim'?'anim':'map')}};
   idb('readonly',s=>s.get(key)).then(v=>{
@@ -3196,7 +3217,10 @@ $('goHome').onclick=showHome;
 $('pname').addEventListener('input',()=>{const p=proj();if(!p)return;p.name=$('pname').value.slice(0,60)||'Sem nome';p.updated=Date.now();persist(p)});
 
 // --- nuvem
-let tT;function toast(m,keep){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tT);if(!keep)tT=setTimeout(()=>t.hidden=true,4500)}
+let tT;function toast(m,keep,label,fn){const t=$('toast');t.replaceChildren(document.createTextNode(m));
+  if(label){const b=document.createElement('button');b.className='b pri';b.textContent=label;b.style.marginLeft='10px';b.onclick=()=>{t.hidden=true;fn()};t.append(b)}
+  const x=document.createElement('button');x.className='b';x.textContent='Fechar';x.style.marginLeft='8px';x.onclick=()=>t.hidden=true;if(keep)t.append(x);
+  t.hidden=false;clearTimeout(tT);if(!keep)tT=setTimeout(()=>t.hidden=true,4500)}
 let corsShown=false;function corsWarn(){if(corsShown)return;corsShown=true;toast('Um vídeo do site não carregou. Falta liberar o acesso (CORS) do Firebase Storage. Veja as instruções que o Claude te passou.',true)}
 function status(){
   const el=$('cstat');if(!el)return;
