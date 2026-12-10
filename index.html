@@ -132,9 +132,42 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
         <button class="b" id="zBack">↑ Mais para trás</button>
         <button class="b" id="zFwd">↓ Mais para frente</button>
       </div>
+      <div class="row"><button class="b" id="floorBtn">Apoiar no chão</button></div>
+
+      <h3>Virar para dentro ou para fora</h3>
+      <div class="seg" id="pivot" aria-label="Girar a partir de">
+        <button data-p="L" aria-pressed="false">Borda esq.</button>
+        <button data-p="C" aria-pressed="true">Centro</button>
+        <button data-p="R" aria-pressed="false">Borda dir.</button>
+      </div>
+      <p class="note">Escolha o ponto fixo: girando pela borda, ela fica parada e o outro lado vai para dentro ou para fora, como uma porta.</p>
+      <div class="row">
+        <button class="b" id="rIn">Virar p/ dentro 5°</button>
+        <button class="b" id="rOut">Virar p/ fora 5°</button>
+      </div>
       <div class="grid">
-        <label>Rotação (graus)<input id="f-ry" type="number" step="5" inputmode="decimal"></label>
-        <label>&nbsp;<button class="b" id="floorBtn" style="width:100%;margin-top:3px;min-height:42px">Apoiar no chão</button></label>
+        <label>Ângulo (graus)<input id="f-ry" type="number" step="5" inputmode="decimal"></label>
+        <label>Inclinação (graus)<input id="f-rx" type="number" step="5" inputmode="decimal"></label>
+      </div>
+      <div class="row">
+        <button class="b" id="tFwd">Topo p/ frente</button>
+        <button class="b" id="tBack">Topo p/ trás</button>
+      </div>
+
+      <h3>Vídeo desta placa</h3>
+      <label class="file">
+        <input type="file" id="pfile" accept="video/*">
+        <span id="plabel">Adicionar vídeo nesta placa</span>
+      </label>
+      <p class="note" id="pinfo">Sem vídeo próprio: a placa mostra o recorte do mapa (aba Vídeo).</p>
+      <div class="seg" id="fit" aria-label="Encaixe do vídeo">
+        <button data-f="cover" aria-pressed="true">Preencher</button>
+        <button data-f="contain" aria-pressed="false">Mostrar inteiro</button>
+        <button data-f="stretch" aria-pressed="false">Esticar</button>
+      </div>
+      <div class="row">
+        <button class="b" id="pAll" disabled>Usar em todas as placas</button>
+        <button class="b dng" id="pDel" disabled>Tirar vídeo</button>
       </div>
       <p class="note" id="ed-meta"></p>
       <div class="row">
@@ -2603,10 +2636,10 @@ const PAL=["#ff3b30","#ff9500","#ffd60a","#34c759","#00c7be","#0a84ff","#5e5ce6"
 const $=id=>document.getElementById(id);
 const num=(v,d)=>{v=parseFloat(v);return isFinite(v)?v:d};
 const r2=v=>Math.round(v*100)/100;
-const defaults=()=>P.map(([name,mx,my,w,h,col],i)=>({id:'d'+i,name,col,mx,my,w,h,x:r2((mx+w/2-1063)*0.01),y:r2(0.6+(980-my-h/2)*0.01),z:0,ry:0}));
+const defaults=()=>P.map(([name,mx,my,w,h,col],i)=>({id:'d'+i,name,col,mx,my,w,h,x:r2((mx+w/2-1063)*0.01),y:r2(0.6+(980-my-h/2)*0.01),z:0,ry:0,rx:0,vid:null,fit:'cover'}));
 let cfg={mapW:2126,mapH:980,pitch:10,src:'map'};
 let leds=null,selId=null;
-function clean(a){return a.filter(l=>l&&typeof l==='object').map((l,i)=>({id:String(l.id||('n'+Date.now()+i)),name:String(l.name||'LED').slice(0,40),col:/^#[0-9a-f]{6}$/i.test(l.col)?l.col:PAL[i%PAL.length],mx:Math.round(num(l.mx,0)),my:Math.round(num(l.my,0)),w:Math.max(1,Math.round(num(l.w,128))),h:Math.max(1,Math.round(num(l.h,128))),x:num(l.x,0),y:num(l.y,1),z:num(l.z,0),ry:num(l.ry,0)}))}
+function clean(a){return a.filter(l=>l&&typeof l==='object').map((l,i)=>({id:String(l.id||('n'+Date.now()+i)),name:String(l.name||'LED').slice(0,40),col:/^#[0-9a-f]{6}$/i.test(l.col)?l.col:PAL[i%PAL.length],mx:Math.round(num(l.mx,0)),my:Math.round(num(l.my,0)),w:Math.max(1,Math.round(num(l.w,128))),h:Math.max(1,Math.round(num(l.h,128))),x:num(l.x,0),y:num(l.y,1),z:num(l.z,0),ry:num(l.ry,0),rx:num(l.rx,0),vid:typeof l.vid==='string'?l.vid.slice(0,40):null,fit:['cover','contain','stretch'].includes(l.fit)?l.fit:'cover'}))}
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.leds)){leds=clean(s.leds);Object.assign(cfg,s.cfg||{})}}catch(e){}
 if(!leds)leds=defaults();
 let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({leds,cfg}))}catch(e){}$('json').value=JSON.stringify({cfg:{mapW:cfg.mapW,mapH:cfg.mapH,pitch:cfg.pitch},leds},null,1)},250)}
@@ -2678,23 +2711,53 @@ function setSrc(s){
 
 // --- malhas dos LEDs
 const meshes=new Map(),faces=[];
-function setUV(geo,l){const uv=geo.attributes.uv;for(let i=0;i<uv.count;i++){const s=uv.getX(i),t=1-uv.getY(i);uv.setXY(i,(l.mx+s*l.w)/cfg.mapW,1-(l.my+t*l.h)/cfg.mapH)}uv.needsUpdate=true}
+function setUV(geo,l,rect){
+  const uv=geo.attributes.uv,pos=geo.attributes.position,pw=l.w*K(),ph=l.h*K();
+  for(let i=0;i<uv.count;i++){const s=pos.getX(i)/pw+0.5,v=pos.getY(i)/ph+0.5;
+    if(rect)uv.setXY(i,rect[0]+s*(rect[1]-rect[0]),rect[2]+v*(rect[3]-rect[2]));
+    else uv.setXY(i,(l.mx+s*l.w)/cfg.mapW,1-(l.my+(1-v)*l.h)/cfg.mapH)}
+  uv.needsUpdate=true}
+// vídeos próprios de cada placa
+const clips=new Map();
+function loadClip(key,blob,name){
+  if(clips.has(key))return clips.get(key);
+  const el=document.createElement('video');el.loop=true;el.muted=true;el.playsInline=true;el.setAttribute('playsinline','');
+  const url=URL.createObjectURL(blob);el.src=url;
+  const tex=new THREE.VideoTexture(el);tex.encoding=THREE.sRGBEncoding;
+  const c={el,tex,url,name,mat:new THREE.MeshBasicMaterial({map:tex,toneMapped:false})};
+  clips.set(key,c);
+  el.addEventListener('loadedmetadata',()=>{for(const l of leds)if(l.vid===key)applyFace(l);const s=cur();if(s&&s.vid===key)vidUI()});
+  el.play().catch(()=>{});
+  return c;
+}
+function gcClips(){for(const [k,c] of clips){if(leds.some(l=>l.vid===k))continue;c.el.pause();c.el.removeAttribute('src');c.el.load();URL.revokeObjectURL(c.url);c.tex.dispose();c.mat.dispose();clips.delete(k);idb('readwrite',s=>s.delete('clip:'+k)).catch(()=>{})}}
+function applyFace(l){
+  const g=meshes.get(l.id);if(!g)return;const face=g.userData.face,c=l.vid&&clips.get(l.vid);
+  face.scale.set(1,1,1);
+  if(!c){face.material=ledMat;setUV(face.geometry,l);return}
+  face.material=c.mat;
+  const va=c.el.videoWidth&&c.el.videoHeight?c.el.videoWidth/c.el.videoHeight:l.w/l.h,pa=l.w/l.h;
+  let r=[0,1,0,1];
+  if(l.fit==='cover'){if(va>pa){const f=pa/va;r=[(1-f)/2,(1+f)/2,0,1]}else{const f=va/pa;r=[0,1,(1-f)/2,(1+f)/2]}}
+  else if(l.fit==='contain'){if(va>pa)face.scale.y=pa/va;else face.scale.x=va/pa}
+  setUV(face.geometry,l,r);
+}
 function build(l){
   drop(l.id);
   const k=K(),pw=l.w*k,ph=l.h*k,g=new THREE.Group();
   const cab=new THREE.Mesh(new THREE.BoxGeometry(pw,ph,DEPTH),cabMat);cab.position.z=-DEPTH/2-0.003;
-  const fg=new THREE.PlaneGeometry(pw,ph);setUV(fg,l);
+  const fg=new THREE.PlaneGeometry(pw,ph);
   const face=new THREE.Mesh(fg,ledMat);face.userData.id=l.id;
   const frame=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(pw+0.04,ph+0.04,DEPTH+0.04)),new THREE.LineBasicMaterial({color:0xffd800}));
   frame.position.z=-DEPTH/2;frame.visible=false;
   const leg=new THREE.Mesh(new THREE.BoxGeometry(0.06,1,0.06),cabMat);
   g.add(cab,face,frame,leg);g.userData={id:l.id,ph,face,frame,leg};
-  scene.add(g);meshes.set(l.id,g);faces.push(face);place(l);
+  g.rotation.order='YXZ';scene.add(g);meshes.set(l.id,g);faces.push(face);applyFace(l);place(l);
 }
 function drop(id){const g=meshes.get(id);if(!g)return;if(tc.object===g)tc.detach();scene.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose()});faces.splice(faces.indexOf(g.userData.face),1);meshes.delete(id)}
 function place(l){
   const g=meshes.get(l.id);if(!g)return;
-  g.position.set(l.x,l.y,l.z);g.rotation.set(0,l.ry*Math.PI/180,0);
+  g.position.set(l.x,l.y,l.z);g.rotation.set(l.rx*Math.PI/180,l.ry*Math.PI/180,0,'YXZ');
   const b=Math.max(0.001,l.y-g.userData.ph/2),leg=g.userData.leg;
   leg.visible=l.y-g.userData.ph/2>0.02;leg.scale.y=b;leg.position.set(0,-g.userData.ph/2-b/2,-DEPTH);
 }
@@ -2706,10 +2769,10 @@ tc.setSize(1.1);scene.add(tc);
 tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(!e.value)save()});
 tc.addEventListener('objectChange',()=>{
   const l=cur();if(!l)return;const g=meshes.get(l.id);
-  l.x=r2(g.position.x);l.y=r2(Math.max(0,g.position.y));l.z=r2(g.position.z);l.ry=Math.round(g.rotation.y*180/Math.PI);
+  l.x=r2(g.position.x);l.y=r2(Math.max(0,g.position.y));l.z=r2(g.position.z);g.rotation.reorder('YXZ');l.ry=Math.round(g.rotation.y*180/Math.PI);l.rx=Math.round(g.rotation.x*180/Math.PI);
   place(l);fillForm(true);
 });
-function setMode(m){tc.setMode(m);tc.showX=tc.showZ=m==='translate';$('tMove').setAttribute('aria-pressed',m==='translate');$('tRot').setAttribute('aria-pressed',m==='rotate')}
+function setMode(m){tc.setMode(m);tc.setSpace(m==='rotate'?'local':'world');tc.showX=true;tc.showZ=m==='translate';$('tMove').setAttribute('aria-pressed',m==='translate');$('tRot').setAttribute('aria-pressed',m==='rotate')}
 $('tMove').onclick=()=>setMode('translate');$('tRot').onclick=()=>setMode('rotate');
 $('tSnap').onclick=()=>{const on=$('tSnap').getAttribute('aria-pressed')!=='true';$('tSnap').setAttribute('aria-pressed',on);tc.setTranslationSnap(on?0.1:null);tc.setRotationSnap(on?Math.PI/12:null)};
 setMode('translate');
@@ -2744,16 +2807,16 @@ function renderList(){
     b.setAttribute('aria-current',l.id===selId);
     const sw=document.createElement('span');sw.className='sw';sw.style.background=l.col;
     const nm=document.createElement('span');nm.className='nm';nm.textContent=l.name;
-    const sz=document.createElement('span');sz.className='sz';sz.textContent=`${l.w} × ${l.h} px · z ${l.z.toFixed(2)}`;
+    const sz=document.createElement('span');sz.className='sz';sz.textContent=`${l.w} × ${l.h} px${l.vid?' · vídeo':''}`;
     b.append(sw,nm,sz);b.onclick=()=>select(l.id);li.append(b);ul.append(li);
   }
 }
-const F=['name','col','w','h','mx','my','x','y','z','ry'];
+const F=['name','col','w','h','mx','my','x','y','z','ry','rx'];
 function fillForm(onlyPos){
   const l=cur();$('ed-empty').hidden=!!l;$('ed').hidden=!l;if(!l)return;
-  for(const f of (onlyPos?['x','y','z','ry']:F)){const el=$('f-'+f);if(document.activeElement!==el)el.value=l[f]}
+  for(const f of (onlyPos?['x','y','z','ry','rx']:F)){const el=$('f-'+f);if(document.activeElement!==el)el.value=l[f]}
   $('ed-title').textContent=l.name;
-  const k=K();$('ed-meta').textContent=`Tamanho físico: ${(l.w*k).toFixed(2)} × ${(l.h*k).toFixed(2)} m · ${(l.w*l.h).toLocaleString('pt-BR')} pixels`;
+  vidUI();const k=K();$('ed-meta').textContent=`Tamanho físico: ${(l.w*k).toFixed(2)} × ${(l.h*k).toFixed(2)} m · ${(l.w*l.h).toLocaleString('pt-BR')} pixels`;
 }
 for(const f of F)$('f-'+f).addEventListener('input',e=>{
   const l=cur();if(!l)return;const v=e.target.value;
@@ -2761,6 +2824,7 @@ for(const f of F)$('f-'+f).addEventListener('input',e=>{
   else if(f==='col')l.col=v;
   else if(['w','h'].includes(f))l[f]=Math.max(1,Math.round(num(v,l[f])));
   else if(['mx','my'].includes(f))l[f]=Math.round(num(v,l[f]));
+  else if(f==='ry'){setYaw(l,num(v,l.ry));fillForm(true)}
   else l[f]=num(v,l[f]);
   if(['w','h','mx','my'].includes(f)){build(l);select(l.id,false)}else place(l);
   if(['w','h'].includes(f))fillForm();
@@ -2778,10 +2842,44 @@ let delArm=0;$('del').onclick=()=>{
 $('n-add').onclick=()=>{
   const w=Math.max(1,Math.round(num($('n-w').value,128))),h=Math.max(1,Math.round(num($('n-h').value,128)));
   const name=($('n-name').value.trim()||('LED '+(leds.length+1))).slice(0,40);
-  const n={id:'n'+Date.now(),name,col:PAL[leds.length%PAL.length],mx:0,my:0,w,h,x:0,y:r2(h*K()/2),z:2,ry:0};
+  const n={id:'n'+Date.now(),name,col:PAL[leds.length%PAL.length],mx:0,my:0,w,h,x:0,y:r2(h*K()/2),z:2,ry:0,rx:0,vid:null,fit:'cover'};
   leds.push(n);build(n);$('n-name').value='';select(n.id);drawIf();save();
 };
 function drawIf(){if(cfg.src==='map')drawTest()}
+
+// girar pela borda ou pelo centro
+let pivot='C';
+for(const b of $('pivot').children)b.onclick=()=>{pivot=b.dataset.p;for(const x of $('pivot').children)x.setAttribute('aria-pressed',x===b)};
+function setYaw(l,deg){
+  if(pivot!=='C'){
+    const ex=(pivot==='L'?-1:1)*l.w*K()/2,a=l.ry*Math.PI/180,b=deg*Math.PI/180;
+    const px=l.x+ex*Math.cos(a),pz=l.z-ex*Math.sin(a);
+    l.x=r2(px-ex*Math.cos(b));l.z=r2(pz+ex*Math.sin(b));
+  }
+  l.ry=deg;place(l);
+}
+function turn(dir){const l=cur();if(!l)return;const side=l.x<-0.05?1:l.x>0.05?-1:1;setYaw(l,l.ry+5*side*dir);fillForm(true);save()}
+$('rIn').onclick=()=>turn(1);$('rOut').onclick=()=>turn(-1);
+function tilt(d){const l=cur();if(!l)return;l.rx+=d;place(l);fillForm(true);save()}
+$('tFwd').onclick=()=>tilt(5);$('tBack').onclick=()=>tilt(-5);
+
+// vídeo de cada placa
+function vidUI(){
+  const l=cur();if(!l)return;const c=l.vid&&clips.get(l.vid);
+  $('plabel').textContent=c?'Trocar vídeo · '+c.name:'Adicionar vídeo nesta placa';
+  $('pinfo').textContent=c?(c.el.videoWidth?`Vídeo ${c.el.videoWidth} × ${c.el.videoHeight} px em loop nesta placa (${l.w} × ${l.h} px).`:'Carregando vídeo…'):'Sem vídeo próprio: a placa mostra o recorte do mapa (aba Vídeo).';
+  $('pAll').disabled=$('pDel').disabled=!c;
+  for(const b of $('fit').children)b.setAttribute('aria-pressed',b.dataset.f===l.fit);
+}
+$('pfile').onchange=e=>{
+  const f=e.target.files[0],l=cur();e.target.value='';if(!f||!l)return;
+  const key='c'+Date.now();loadClip(key,f,f.name);l.vid=key;applyFace(l);gcClips();vidUI();renderList();save();
+  idb('readwrite',s=>s.put({blob:f,name:f.name},'clip:'+key)).catch(()=>{$('pinfo').textContent+=' Não deu para guardar o vídeo neste navegador: adicione de novo ao reabrir.'});
+};
+$('pAll').onclick=()=>{const l=cur();if(!l||!l.vid)return;for(const x of leds){x.vid=l.vid;x.fit=l.fit;applyFace(x)}gcClips();renderList();save()};
+$('pDel').onclick=()=>{const l=cur();if(!l)return;l.vid=null;applyFace(l);gcClips();vidUI();renderList();save()};
+for(const b of $('fit').children)b.onclick=()=>{const l=cur();if(!l)return;l.fit=b.dataset.f;applyFace(l);vidUI();save()};
+document.addEventListener('pointerdown',()=>{for(const c of clips.values())if(c.el.paused)c.el.play().catch(()=>{})},{passive:true});
 
 // --- vídeo (fica salvo no navegador)
 function idb(mode,fn){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('led3d',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('v');r.onerror=()=>rej(r.error);r.onsuccess=()=>{const tx=r.result.transaction('v',mode),q=fn(tx.objectStore('v'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}})}
@@ -2807,10 +2905,10 @@ $('m-w').onchange=()=>setMap(num($('m-w').value,cfg.mapW),cfg.mapH);
 $('m-h').onchange=()=>setMap(cfg.mapW,num($('m-h').value,cfg.mapH));
 $('m-p').onchange=()=>{cfg.pitch=Math.max(1,num($('m-p').value,cfg.pitch));rebuildAll();fillForm();save()};
 $('jCopy').onclick=()=>{navigator.clipboard.writeText($('json').value).then(()=>$('jMsg').textContent='Configuração copiada.').catch(()=>{$('json').select();$('jMsg').textContent='Selecionei o texto: copie manualmente.'})};
-$('jLoad').onclick=()=>{try{const s=JSON.parse($('json').value);if(!Array.isArray(s.leds))throw 0;leds=clean(s.leds);if(s.cfg){cfg.pitch=Math.max(1,num(s.cfg.pitch,cfg.pitch));cfg.mapW=num(s.cfg.mapW,cfg.mapW);cfg.mapH=num(s.cfg.mapH,cfg.mapH)}selId=null;setMap(cfg.mapW,cfg.mapH);renderList();fillForm();$('jMsg').textContent='Configuração aplicada.'}catch(e){$('jMsg').textContent='Texto inválido: cole a configuração copiada daqui.'}};
+$('jLoad').onclick=()=>{try{const s=JSON.parse($('json').value);if(!Array.isArray(s.leds))throw 0;leds=clean(s.leds).map(l=>({...l,vid:clips.has(l.vid)?l.vid:null}));if(s.cfg){cfg.pitch=Math.max(1,num(s.cfg.pitch,cfg.pitch));cfg.mapW=num(s.cfg.mapW,cfg.mapW);cfg.mapH=num(s.cfg.mapH,cfg.mapH)}selId=null;setMap(cfg.mapW,cfg.mapH);renderList();fillForm();$('jMsg').textContent='Configuração aplicada.'}catch(e){$('jMsg').textContent='Texto inválido: cole a configuração copiada daqui.'}};
 let rsArm=0;$('reset').onclick=()=>{
   if(Date.now()-rsArm>3000){rsArm=Date.now();$('reset').textContent='Toque de novo para restaurar';setTimeout(()=>$('reset').textContent='Restaurar LEDs originais',3000);return}
-  rsArm=0;$('reset').textContent='Restaurar LEDs originais';leds=defaults();cfg.pitch=10;selId=null;setMap(2126,980);renderList();fillForm();
+  rsArm=0;$('reset').textContent='Restaurar LEDs originais';leds=defaults();cfg.pitch=10;selId=null;setMap(2126,980);gcClips();renderList();fillForm();
 };
 
 // --- câmera e loop
@@ -2821,6 +2919,8 @@ const ro=new ResizeObserver(size);ro.observe(stage);size();
 leds.forEach(build);renderList();fillForm();fillMap();save();front();
 setSrc(cfg.src==='vid'?'map':cfg.src);
 document.fonts&&document.fonts.ready.then(drawIf);
+for(const key of new Set(leds.map(l=>l.vid).filter(Boolean)))
+  idb('readonly',s=>s.get('clip:'+key)).then(v=>{if(v&&v.blob){loadClip(key,v.blob,v.name||'vídeo');for(const l of leds)if(l.vid===key)applyFace(l)}else{for(const l of leds)if(l.vid===key)l.vid=null;renderList();save()}}).catch(()=>{});
 idb('readonly',s=>s.get('video')).then(v=>{if(v&&v.blob){useVideo(v.blob,v.name||'vídeo');}}).catch(()=>{});
 function loop(t){requestAnimationFrame(loop);if(cfg.src==='anim')drawAnim(t);orbit.update();renderer.render(scene,cam)}
 requestAnimationFrame(loop);
