@@ -134,6 +134,12 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .ca{display:flex;gap:6px;padding:0 14px 14px;margin-top:auto}
 .ca .b{flex:1}
 .none{color:var(--mut);padding:30px 0}
+.cstat{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);margin:-10px 0 22px}
+.cstat::before{content:"";width:8px;height:8px;border-radius:50%;background:#ffb020;flex:none}
+.cstat[data-s=on]::before{background:#20c47a}.cstat[data-s=denied]::before,.cstat[data-s=off]::before{background:#ff4d5e}
+.gh{grid-column:1/-1;font:700 11px/1.3 var(--fb);letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin:10px 0 -4px}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;max-width:min(560px,calc(100vw - 24px));background:var(--pn2);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-size:14px;box-shadow:0 10px 30px #0008}
+.toast[hidden]{display:none}
 @media(max-width:600px){.new{grid-template-columns:1fr}}
 </style>
 <section id="home" aria-label="Biblioteca de projetos">
@@ -142,7 +148,8 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   <div class="hw">
     <p class="eyebrow">Biblioteca de LED</p>
     <h1 class="ht">Seus <span>LEDs</span></h1>
-    <p class="hs">Abra um projeto salvo ou crie um novo. Tudo fica salvo neste aparelho, inclusive os vídeos.</p>
+    <p class="hs">Abra um LED ou crie um novo. Os LEDs publicados no site aparecem para todos que acessam.</p>
+    <p class="cstat" id="cstat" data-s="loading">Conectando ao site…</p>
     <div class="new">
       <input id="h-name" placeholder="Nome do novo projeto, ex.: Formatura Dezembro" maxlength="60">
       <button class="b pri" id="h-new">+ Criar novo LED</button>
@@ -151,6 +158,7 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
     <div class="cards" id="cards"></div>
   </div>
 </section>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <aside id="side">
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" data-t="lib" aria-selected="true">Biblioteca</button>
@@ -2732,11 +2740,28 @@ let cfg={mapW:2126,mapH:980,pitch:10,src:'map'};
 let leds=[],selId=null,sel=new Set(),multi=false;
 function clearSel(){sel.clear();selId=null}
 const PKEY='led3d.projects';let projects=[],pid=null;
+// --- nuvem: projetos ficam no Firebase do site e aparecem para todos
+const FB={"apiKey":"AIzaSyB61MkruV-ouY91d9FqZwtkcGz0fvv6pYE","authDomain":"roteiros-arthurluiz.firebaseapp.com","projectId":"roteiros-arthurluiz","storageBucket":"roteiros-arthurluiz.firebasestorage.app","messagingSenderId":"920756427795","appId":"1:920756427795:web:cde29c5c40f08bee7eb3e6"};
+const GS='https://www.gstatic.com/firebasejs/10.12.2/';
+const CLIENT='c'+Math.random().toString(36).slice(2,10);
+let cloud=null,cloudState='loading';const sent={},cloudT={};
 function clean(a){return a.filter(l=>l&&typeof l==='object').map((l,i)=>({id:String(l.id||('n'+Date.now()+i)),name:String(l.name||'LED').slice(0,40),col:/^#[0-9a-f]{6}$/i.test(l.col)?l.col:PAL[i%PAL.length],mx:Math.round(num(l.mx,0)),my:Math.round(num(l.my,0)),w:Math.max(1,Math.round(num(l.w,128))),h:Math.max(1,Math.round(num(l.h,128))),x:num(l.x,0),y:num(l.y,1),z:num(l.z,0),ry:num(l.ry,0),rx:num(l.rx,0),vid:typeof l.vid==='string'?l.vid.slice(0,40):null,fit:['cover','contain','stretch'].includes(l.fit)?l.fit:'cover'}))}
-try{const p=JSON.parse(localStorage.getItem(PKEY));if(Array.isArray(p))projects=p.filter(x=>x&&typeof x.id==='string'&&Array.isArray(x.leds))}catch(e){}
+try{const p=JSON.parse(localStorage.getItem(PKEY));if(Array.isArray(p))projects=p.filter(x=>x&&typeof x.id==='string'&&Array.isArray(x.leds)&&x.where!=='cloud')}catch(e){}
 if(!projects.length){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.leds))projects.push({id:'p'+Date.now(),name:'Meu LED',updated:Date.now(),cfg:s.cfg||{},leds:s.leds,legacyVideo:true})}catch(e){}}
 const proj=()=>projects.find(p=>p.id===pid);
-function persist(){try{localStorage.setItem(PKEY,JSON.stringify(projects))}catch(e){}}
+projects.forEach(p=>p.where='local');
+function persist(p=proj()){
+  if(p&&p.where==='cloud'){cloudSave(p);return}
+  try{localStorage.setItem(PKEY,JSON.stringify(projects.filter(x=>x.where!=='cloud')))}catch(e){}
+}
+const payload=p=>({name:String(p.name||'Sem nome').slice(0,60),updated:p.updated||Date.now(),cfg:p.cfg||{},leds:p.leds||[],thumb:typeof p.thumb==='string'&&p.thumb.length<200000?p.thumb:null,clips:p.clips||{},video:p.video||null,by:CLIENT});
+function cloudSave(p){
+  if(!cloud)return;clearTimeout(cloudT[p.id]);
+  cloudT[p.id]=setTimeout(()=>{
+    const d=payload(p),k=JSON.stringify({...d,updated:0});if(sent[p.id]===k)return;sent[p.id]=k;
+    cloud.f.setDoc(cloud.f.doc(cloud.db,'led_projects',p.id),d).then(()=>status()).catch(e=>{delete sent[p.id];toast('Não foi possível salvar no site: '+(e&&e.code||'sem conexão'))});
+  },600);
+}
 let saveT,lastSnap=null;const undoS=[],redoS=[];
 const snap=()=>JSON.stringify({cfg:{mapW:cfg.mapW,mapH:cfg.mapH,pitch:cfg.pitch,src:cfg.src},leds});
 function save(){clearTimeout(saveT);saveT=setTimeout(commit,250)}
@@ -2822,10 +2847,10 @@ function setUV(geo,l,rect){
   uv.needsUpdate=true}
 // vídeos próprios de cada placa
 const clips=new Map();
-function loadClip(key,blob,name){
+function loadClip(key,blob,name,remote){
   if(clips.has(key))return clips.get(key);
   const el=document.createElement('video');el.loop=true;el.muted=true;el.playsInline=true;el.setAttribute('playsinline','');
-  const url=URL.createObjectURL(blob);el.src=url;
+  let url=null;if(remote){el.crossOrigin='anonymous';el.src=remote;el.addEventListener('error',corsWarn)}else{url=URL.createObjectURL(blob);el.src=url}
   const tex=new THREE.VideoTexture(el);tex.encoding=THREE.sRGBEncoding;
   const c={el,tex,url,name,mat:new THREE.MeshBasicMaterial({map:tex,toneMapped:false})};
   clips.set(key,c);
@@ -2833,7 +2858,7 @@ function loadClip(key,blob,name){
   el.play().catch(()=>{});
   return c;
 }
-function gcClips(){for(const [k,c] of clips){if(leds.some(l=>l.vid===k))continue;c.el.pause();c.el.removeAttribute('src');c.el.load();URL.revokeObjectURL(c.url);c.tex.dispose();c.mat.dispose();clips.delete(k)}}
+function gcClips(){for(const [k,c] of clips){if(leds.some(l=>l.vid===k))continue;c.el.pause();c.el.removeAttribute('src');c.el.load();if(c.url)URL.revokeObjectURL(c.url);c.tex.dispose();c.mat.dispose();clips.delete(k)}}
 function applyFace(l){
   const g=meshes.get(l.id);if(!g)return;const face=g.userData.face,c=l.vid&&clips.get(l.vid);
   face.scale.set(1,1,1);
@@ -2994,7 +3019,7 @@ $('mTF').onclick=()=>multiDo(l=>l.rx+=5);$('mTB').onclick=()=>multiDo(l=>l.rx-=5
 $('mfile').onchange=e=>{
   const f=e.target.files[0];e.target.value='';const a=selLeds();if(!f||!a.length)return;
   const key='c'+Date.now();loadClip(key,f,f.name);for(const l of a){l.vid=key;applyFace(l)}gcClips();renderList();save();
-  idb('readwrite',s=>s.put({blob:f,name:f.name},'clip:'+key)).catch(()=>{});
+  keepClip(key,f);
 };
 for(const b of $('mfit').children)b.onclick=()=>{for(const l of selLeds()){l.fit=b.dataset.f;applyFace(l)}fillForm();save()};
 $('mVDel').onclick=()=>{for(const l of selLeds()){l.vid=null;applyFace(l)}gcClips();renderList();save()};
@@ -3019,7 +3044,7 @@ function vidUI(){
 $('pfile').onchange=e=>{
   const f=e.target.files[0],l=cur();e.target.value='';if(!f||!l)return;
   const key='c'+Date.now();loadClip(key,f,f.name);l.vid=key;applyFace(l);gcClips();vidUI();renderList();save();
-  idb('readwrite',s=>s.put({blob:f,name:f.name},'clip:'+key)).catch(()=>{$('pinfo').textContent+=' Não deu para guardar o vídeo neste navegador: adicione de novo ao reabrir.'});
+  keepClip(key,f);
 };
 $('pAll').onclick=()=>{const l=cur();if(!l||!l.vid)return;for(const x of leds){x.vid=l.vid;x.fit=l.fit;applyFace(x)}gcClips();renderList();save()};
 $('pDel').onclick=()=>{const l=cur();if(!l)return;l.vid=null;applyFace(l);gcClips();vidUI();renderList();save()};
@@ -3028,19 +3053,21 @@ document.addEventListener('pointerdown',()=>{for(const c of clips.values())if(c.
 
 // --- vídeo (fica salvo no navegador)
 function idb(mode,fn){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('led3d',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('v');r.onerror=()=>rej(r.error);r.onsuccess=()=>{const tx=r.result.transaction('v',mode),q=fn(tx.objectStore('v'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}})}
-function useVideo(blob,name){
-  if(vURL)URL.revokeObjectURL(vURL);vURL=URL.createObjectURL(blob);
-  video.src=vURL;hasVideo=true;$('vlabel').textContent='Trocar vídeo · '+name;
+function useVideo(blob,name,remote){
+  if(vURL)URL.revokeObjectURL(vURL);vURL=null;
+  if(remote){video.crossOrigin='anonymous';video.src=remote}else{video.removeAttribute('crossorigin');vURL=URL.createObjectURL(blob);video.src=vURL}hasVideo=true;$('vlabel').textContent='Trocar vídeo · '+name;
   for(const id of ['vPlay','vMute','vDel','vFit'])$(id).disabled=false;
   video.play().then(()=>$('vPlay').textContent='Pausar').catch(()=>$('vPlay').textContent='Tocar');
   setSrc('vid');
 }
 video.addEventListener('loadedmetadata',()=>{$('vinfo').textContent=`Vídeo ${video.videoWidth} × ${video.videoHeight} px, em loop, esticado no mapa de ${cfg.mapW} × ${cfg.mapH} px. Cada LED mostra o recorte da posição dele no mapa.`});
-$('vfile').onchange=e=>{const f=e.target.files[0];if(!f)return;useVideo(f,f.name);idb('readwrite',s=>s.put({blob:f,name:f.name},'video:'+pid)).catch(()=>{$('vinfo').textContent+=' (Não foi possível guardar o vídeo neste navegador; adicione de novo ao reabrir.)'});e.target.value=''};
+$('vfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;useVideo(f,f.name);const id=pid;idb('readwrite',s=>s.put({blob:f,name:f.name},'video:'+id)).catch(()=>{});
+  upload(f,'mapa').then(url=>{const p=projects.find(x=>x.id===id);if(url&&p){p.video={url,name:f.name.slice(0,80)};p.updated=Date.now();persist(p)}})};
 $('vPlay').onclick=()=>{if(video.paused){video.play().catch(()=>{});$('vPlay').textContent='Pausar'}else{video.pause();$('vPlay').textContent='Tocar'}};
 $('vMute').onclick=()=>{video.muted=!video.muted;$('vMute').setAttribute('aria-pressed',!video.muted);$('vMute').textContent=video.muted?'Som desligado':'Som ligado';video.play().catch(()=>{})};
 function clearVideo(){video.pause();video.removeAttribute('src');video.load();if(vURL)URL.revokeObjectURL(vURL);vURL=null;hasVideo=false;$('vlabel').textContent='Adicionar vídeo (toca em loop)';$('vinfo').textContent='O vídeo é esticado no mapa inteiro e cada LED mostra o pedaço da posição dele no mapa.';for(const id of ['vPlay','vMute','vDel','vFit'])$(id).disabled=true}
-$('vDel').onclick=()=>{clearVideo();setSrc('map');idb('readwrite',s=>s.delete('video:'+pid)).catch(()=>{})};
+$('vDel').onclick=()=>{clearVideo();setSrc('map');idb('readwrite',s=>s.delete('video:'+pid)).catch(()=>{});const p=proj();if(p&&p.video){const u=p.video.url;p.video=null;p.updated=Date.now();persist(p);dropRemote(u)}};
+video.addEventListener('error',()=>{if(video.crossOrigin)corsWarn()});
 $('vFit').onclick=()=>{if(!video.videoWidth)return;setMap(video.videoWidth,video.videoHeight)};
 for(const b of $('src').children)b.onclick=()=>{if(b.dataset.s==='vid'&&!hasVideo){$('vfile').click();return}setSrc(b.dataset.s)};
 
@@ -3065,7 +3092,9 @@ const ro=new ResizeObserver(size);ro.observe(stage);size();
 function ensureClips(){
   for(const key of new Set(leds.map(l=>l.vid).filter(Boolean))){
     if(clips.has(key)){clips.get(key).el.play().catch(()=>{});continue}
-    idb('readonly',s=>s.get('clip:'+key)).then(v=>{if(v&&v.blob){loadClip(key,v.blob,v.name||'vídeo');for(const l of leds)if(l.vid===key)applyFace(l)}else{for(const l of leds)if(l.vid===key)l.vid=null;renderList();save()}}).catch(()=>{});
+    const p=proj(),rc=p&&p.clips&&p.clips[key];
+    const fromSite=()=>{if(rc&&typeof rc.url==='string'){loadClip(key,null,rc.name||'vídeo',rc.url);for(const l of leds)if(l.vid===key)applyFace(l)}};
+    idb('readonly',s=>s.get('clip:'+key)).then(v=>{if(clips.has(key))return;if(v&&v.blob){loadClip(key,v.blob,v.name||'vídeo');for(const l of leds)if(l.vid===key)applyFace(l)}else fromSite()}).catch(fromSite);
   }
 }
 // --- desfazer / refazer
@@ -3089,15 +3118,20 @@ function thumb(){
     c.getContext('2d').drawImage(d,0,0,c.width,c.height);f.forEach(([o,v])=>o.visible=v);tc.visible=tv;return c.toDataURL('image/jpeg',0.7)}catch(e){return null}
 }
 function showHome(){
-  if(pid){commit();const p=proj();if(p){const t=thumb();if(t)p.thumb=t;persist()}}
+  if(pid){commit();const p=proj();if(p){const t=thumb();if(t)p.thumb=t;persist(p)}}
   video.pause();for(const c of clips.values())c.el.pause();
   $('home').hidden=false;renderHome();purge();
 }
 function fmt(t){try{return new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
 function renderHome(){
+  status();
   const box=$('cards');box.replaceChildren();
-  const list=[...projects].sort((a,b)=>(b.updated||0)-(a.updated||0));
-  if(!list.length){const p=document.createElement('p');p.className='none';p.textContent='Nenhum projeto ainda. Dê um nome e toque em "Criar novo LED".';box.append(p);return}
+  const all=[...projects].sort((a,b)=>(b.updated||0)-(a.updated||0));
+  if(!all.length){const p=document.createElement('p');p.className='none';p.textContent=cloudState==='loading'?'Carregando os LEDs do site…':'Nenhum projeto ainda. Dê um nome e toque em "Criar novo LED".';box.append(p);return}
+  const groups=[['cloud','No site · todos que acessam veem'],['local','Só neste aparelho']];
+  for(const [w,label] of groups){
+  const list=all.filter(p=>(p.where||'local')===w);if(!list.length)continue;
+  const h=document.createElement('h2');h.className='gh';h.textContent=label;box.append(h);
   for(const p of list){
     const card=document.createElement('article');card.className='card';
     const open=document.createElement('button');open.className='open';open.setAttribute('aria-label','Abrir '+p.name);
@@ -3112,23 +3146,31 @@ function renderHome(){
     const d=document.createElement('button');d.className='b';d.textContent='Duplicar';d.onclick=()=>dupProject(p.id);
     const x=document.createElement('button');x.className='b dng';x.textContent='Excluir';let arm=0;
     x.onclick=()=>{if(Date.now()-arm>3000){arm=Date.now();x.textContent='Toque de novo';setTimeout(()=>x.textContent='Excluir',3000);return}delProject(p.id)};
-    a.append(d,x);card.append(open,a);box.append(card);
-  }
+    a.append(d,x);
+    if(w==='local'&&cloudState==='on'){const up=document.createElement('button');up.className='b pri';up.textContent='Publicar no site';up.onclick=()=>publish(p.id,up);a.prepend(up)}
+    card.append(open,a);box.append(card);
+  }}
 }
 function newProject(tpl){
   const name=($('h-name').value.trim()||('Projeto '+(projects.length+1))).slice(0,60);
-  const p={id:'p'+Date.now(),name,updated:Date.now(),cfg:tpl?{mapW:2126,mapH:980,pitch:10,src:'map'}:{mapW:1920,mapH:1080,pitch:10,src:'map'},leds:tpl?defaults():[]};
-  projects.push(p);persist();$('h-name').value='';openProject(p.id);if(!tpl)tab('lib');
+  const p={id:'p'+Date.now()+Math.random().toString(36).slice(2,6),name,updated:Date.now(),cfg:tpl?{mapW:2126,mapH:980,pitch:10,src:'map'}:{mapW:1920,mapH:1080,pitch:10,src:'map'},leds:tpl?defaults():[],clips:{},video:null,where:cloudState==='on'?'cloud':'local'};
+  projects.push(p);persist(p);$('h-name').value='';openProject(p.id);if(!tpl)tab('lib');
 }
 $('h-new').onclick=()=>newProject(false);$('h-tpl').onclick=()=>newProject(true);
 $('h-name').addEventListener('keydown',e=>{if(e.key==='Enter')newProject(false)});
 function dupProject(id){
   const p=projects.find(x=>x.id===id);if(!p)return;
-  const n=JSON.parse(JSON.stringify(p));n.id='p'+Date.now();n.name=(p.name+' cópia').slice(0,60);n.updated=Date.now();delete n.legacyVideo;
-  projects.push(n);persist();renderHome();
+  const n=JSON.parse(JSON.stringify(p));n.id='p'+Date.now()+Math.random().toString(36).slice(2,6);n.name=(p.name+' cópia').slice(0,60);n.updated=Date.now();delete n.legacyVideo;
+  projects.push(n);persist(n);renderHome();
   idb('readonly',s=>s.get('video:'+id)).then(v=>{if(v)idb('readwrite',s=>s.put(v,'video:'+n.id))}).catch(()=>{});
 }
-function delProject(id){projects=projects.filter(x=>x.id!==id);persist();idb('readwrite',s=>s.delete('video:'+id)).catch(()=>{});renderHome();purge()}
+function delProject(id){
+  const p=projects.find(x=>x.id===id);if(!p)return;projects=projects.filter(x=>x!==p);
+  if(p.where==='cloud'&&cloud){cloud.f.deleteDoc(cloud.f.doc(cloud.db,'led_projects',id)).catch(()=>toast('Não foi possível excluir no site.'));
+    const urls=[...Object.values(p.clips||{}).map(c=>c&&c.url),p.video&&p.video.url].filter(Boolean);for(const u of urls)dropRemote(u)}
+  else persist({where:'local'});
+  idb('readwrite',s=>s.delete('video:'+id)).catch(()=>{});renderHome();purge();
+}
 function purge(){
   const used=new Set(projects.flatMap(p=>p.leds.map(l=>l&&l.vid).filter(Boolean)));
   idb('readonly',s=>s.getAllKeys()).then(keys=>{const del=(keys||[]).filter(k=>typeof k==='string'&&k.startsWith('clip:')&&!used.has(k.slice(5)));if(del.length)idb('readwrite',s=>{for(const k of del)s.delete(k)})}).catch(()=>{});
@@ -3144,17 +3186,86 @@ function openProject(id){
   $('pname').value=p.name||'';renderList();fillForm();fillMap();front();tab('lib');
   $('home').hidden=true;
   const key=p.legacyVideo?'video':'video:'+id;
+  const site=()=>{if(pid===id&&p.video&&typeof p.video.url==='string'){useVideo(null,p.video.name||'vídeo',p.video.url);if(c.src!=='vid')setSrc(c.src==='anim'?'anim':'map')}};
   idb('readonly',s=>s.get(key)).then(v=>{
-    if(pid!==id||!v||!v.blob)return;useVideo(v.blob,v.name||'vídeo');if(c.src!=='vid')setSrc(c.src==='anim'?'anim':'map');
-    if(p.legacyVideo){delete p.legacyVideo;persist();idb('readwrite',s=>{s.put(v,'video:'+id);s.delete('video')}).catch(()=>{})}
-  }).catch(()=>{});
+    if(pid!==id)return;if(!v||!v.blob)return site();useVideo(v.blob,v.name||'vídeo');if(c.src!=='vid')setSrc(c.src==='anim'?'anim':'map');
+    if(p.legacyVideo){delete p.legacyVideo;persist(p);idb('readwrite',s=>{s.put(v,'video:'+id);s.delete('video')}).catch(()=>{})}
+  }).catch(site);
 }
 $('goHome').onclick=showHome;
-$('pname').addEventListener('input',()=>{const p=proj();if(!p)return;p.name=$('pname').value.slice(0,60)||'Sem nome';persist()});
+$('pname').addEventListener('input',()=>{const p=proj();if(!p)return;p.name=$('pname').value.slice(0,60)||'Sem nome';p.updated=Date.now();persist(p)});
+
+// --- nuvem
+let tT;function toast(m,keep){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tT);if(!keep)tT=setTimeout(()=>t.hidden=true,4500)}
+let corsShown=false;function corsWarn(){if(corsShown)return;corsShown=true;toast('Um vídeo do site não carregou. Falta liberar o acesso (CORS) do Firebase Storage. Veja as instruções que o Claude te passou.',true)}
+function status(){
+  const el=$('cstat');if(!el)return;
+  el.dataset.s=cloudState;
+  el.textContent=cloudState==='on'?'Conectado ao site: os LEDs publicados aparecem para todos que acessam.':cloudState==='loading'?'Conectando ao site…':cloudState==='denied'?'O Firebase bloqueou o acesso aos LEDs (faltam as regras de acesso). Por enquanto tudo fica só neste aparelho.':'Sem conexão com o site: mostrando só os projetos deste aparelho.';
+}
+function keepClip(key,f){
+  idb('readwrite',s=>s.put({blob:f,name:f.name},'clip:'+key)).catch(()=>{});
+  const id=pid;upload(f,'placa').then(url=>{const p=projects.find(x=>x.id===id);if(url&&p){p.clips=p.clips||{};p.clips[key]={url,name:f.name.slice(0,80)};p.updated=Date.now();persist(p)}});
+}
+async function upload(f,what){
+  const p=proj();if(!cloud||!p||p.where!=='cloud')return null;
+  if(f.size>200*1024*1024){toast('Vídeo grande demais para o site (máx. 200 MB). Ele fica só neste aparelho.');return null}
+  try{
+    const r=cloud.s.ref(cloud.st,'led_videos/'+Date.now()+'_'+f.name.replace(/[^\w.-]+/g,'_').slice(-60));
+    const task=cloud.s.uploadBytesResumable(r,f,{contentType:f.type||'video/mp4'});
+    await new Promise((res,rej)=>task.on('state_changed',sn=>toast(`Enviando vídeo da ${what} para o site… ${Math.round(sn.bytesTransferred/sn.totalBytes*100)}%`,true),rej,res));
+    const url=await cloud.s.getDownloadURL(r);toast('Vídeo publicado: todos que acessam o site vão ver.');return url;
+  }catch(e){toast('Não deu para enviar o vídeo ao site ('+(e&&e.code||'erro')+'). Ele aparece só neste aparelho. Confira se o Storage está ativado no Firebase.',true);return null}
+}
+function dropRemote(u){
+  if(!cloud||!u)return;if(projects.some(p=>Object.values(p.clips||{}).some(c=>c&&c.url===u)||(p.video&&p.video.url===u)))return;
+  try{cloud.s.deleteObject(cloud.s.ref(cloud.st,u)).catch(()=>{})}catch(e){}
+}
+async function publish(id,btn){
+  const p=projects.find(x=>x.id===id);if(!p||!cloud)return;btn.disabled=true;btn.textContent='Publicando…';
+  const prev=pid;pid=id;p.where='cloud';p.clips=p.clips||{};
+  try{
+    for(const key of new Set((p.leds||[]).map(l=>l&&l.vid).filter(Boolean))){
+      if(p.clips[key])continue;const v=await idb('readonly',s=>s.get('clip:'+key)).catch(()=>null);
+      if(v&&v.blob){const url=await upload(new File([v.blob],v.name||'video.mp4',{type:v.blob.type||'video/mp4'}),'placa');if(url)p.clips[key]={url,name:v.name||'vídeo'}}
+    }
+    const gv=await idb('readonly',s=>s.get('video:'+id)).catch(()=>null);
+    if(gv&&gv.blob&&!p.video){const url=await upload(new File([gv.blob],gv.name||'video.mp4',{type:gv.blob.type||'video/mp4'}),'mapa');if(url)p.video={url,name:gv.name||'vídeo'}}
+  }finally{pid=prev}
+  p.updated=Date.now();try{localStorage.setItem(PKEY,JSON.stringify(projects.filter(x=>x.where!=='cloud')))}catch(e){}
+  cloudSave(p);toast('Projeto publicado no site.');renderHome();
+}
+async function cloudInit(){
+  try{
+    const [a,f,st]=await Promise.all([import(GS+'firebase-app.js'),import(GS+'firebase-firestore.js'),import(GS+'firebase-storage.js')]);
+    const app=a.initializeApp(FB,'led3d');
+    cloud={f,s:st,db:f.getFirestore(app),st:st.getStorage(app)};
+    f.onSnapshot(f.collection(cloud.db,'led_projects'),snap=>{
+      cloudState='on';
+      const old=proj(),list=[];
+      snap.forEach(d=>{const x=d.data();if(!x||!Array.isArray(x.leds))return;
+        const p={id:d.id,name:String(x.name||'Sem nome'),updated:num(x.updated,0),cfg:x.cfg&&typeof x.cfg==='object'?x.cfg:{},leds:x.leds,thumb:typeof x.thumb==='string'?x.thumb:null,clips:x.clips&&typeof x.clips==='object'?x.clips:{},video:x.video&&typeof x.video==='object'?x.video:null,by:x.by,where:'cloud'};
+        if(old&&old.id===p.id&&old.where==='cloud'){
+          if(p.by!==CLIENT&&p.updated>(old.updated||0)&&!tc.dragging){list.push(p);setTimeout(()=>applyRemote(p),0)}else list.push(old);
+        }else list.push(p)});
+      projects=[...list,...projects.filter(p=>p.where!=='cloud')];
+      if(old&&old.where==='cloud'&&!projects.includes(old)&&!list.some(p=>p.id===old.id)){toast('Este projeto foi excluído por outra pessoa.');pid=null;showHome()}
+      if(homeOn())renderHome();else status();
+    },e=>{cloudState=e&&e.code==='permission-denied'?'denied':'off';if(homeOn())renderHome();else status()});
+  }catch(e){cloudState='off';if(homeOn())renderHome()}
+}
+function applyRemote(p){
+  if(pid!==p.id)return;
+  leds=clean(p.leds);const c=p.cfg||{};cfg.pitch=Math.max(1,num(c.pitch,10));
+  setMap(num(c.mapW,2126),num(c.mapH,980));gcClips();ensureClips();renderList();fillForm();
+  $('pname').value=p.name;undoS.length=0;redoS.length=0;lastSnap=snap();undoUI();
+  if(p.video&&typeof p.video.url==='string'&&!hasVideo)useVideo(null,p.video.name||'vídeo',p.video.url);
+  toast('Atualizado: alguém editou este LED agora.');
+}
 
 const homeOn=()=>!$('home').hidden;
 if(/\/led3d\/?(index\.html)?$/.test(location.pathname))$('brand').href='../';
-undoUI();renderHome();
+undoUI();renderHome();cloudInit();
 document.fonts&&document.fonts.ready.then(drawIf);
 function loop(t){requestAnimationFrame(loop);if(homeOn())return;if(cfg.src==='anim')drawAnim(t);orbit.update();renderer.render(scene,cam)}
 requestAnimationFrame(loop);
