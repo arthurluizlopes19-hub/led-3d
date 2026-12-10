@@ -37,7 +37,8 @@ h1{font:700 26px/1.05 Oswald,sans-serif;margin:0}
 .b[aria-pressed=true],.b.pri{background:var(--acc);color:#111;border-color:var(--acc)}
 .b.dng{border-color:#ff4d4d88;color:#ff8080}
 .b:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-@media(max-width:760px){.top{flex-direction:column}.tools{justify-content:flex-start}#pname{font-size:18px;width:50vw}.b{min-height:38px;padding:0 11px}}
+.proj .b{flex:none}
+@media(max-width:760px){.top{flex-direction:column}.tools{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none;padding-bottom:2px}.tools .b{flex:none}#pname{font-size:18px;width:50vw}.b{min-height:38px;padding:0 11px}}
 </style>
 <main id="stage"><div id="err" hidden style="position:absolute;inset:auto 14px 14px 14px;background:#300;border:1px solid #f55;border-radius:10px;padding:12px;font-size:14px;z-index:5"></div>
 <script>window.addEventListener('error',e=>{const d=document.getElementById('err');if(d){d.hidden=false;d.textContent='Erro ao abrir o 3D: '+(e.message||'desconhecido')+'. Tente abrir o link no navegador (Chrome/Safari).'}});</script>
@@ -52,6 +53,8 @@ h1{font:700 26px/1.05 Oswald,sans-serif;margin:0}
       <button class="b" id="tMove" aria-pressed="true">Mover</button>
       <button class="b" id="tRot" aria-pressed="false">Girar LED</button>
       <button class="b" id="tSnap" aria-pressed="false">Encaixe 10 cm</button>
+      <button class="b" id="tMulti" aria-pressed="false">Selecionar vários</button>
+      <button class="b" id="tAll" hidden>Selecionar todas</button>
       <button class="b" id="tFront">Vista frontal</button>
     </div>
   </div>
@@ -79,6 +82,8 @@ textarea{min-height:90px;font:12px/1.4 ui-monospace,monospace}
 ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .lib li button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:#ffffff08;border:1px solid transparent;border-radius:10px;padding:9px 10px;min-height:46px;cursor:pointer}
 .lib li button[aria-current=true]{border-color:var(--acc);background:#ffd80014}
+.ck{width:20px;height:20px;border:2px solid #ffffff55;border-radius:5px;flex:none;display:grid;place-items:center;font-size:13px;font-weight:700;color:#111}
+.ck.on{background:var(--acc);border-color:var(--acc)}
 .sw{width:14px;height:14px;border-radius:3px;flex:none}
 .lib .nm{flex:1;font-weight:600}
 .lib .sz{font-size:12px;color:var(--mut);white-space:nowrap}
@@ -149,6 +154,28 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   </section>
 
   <section class="pane" id="p-ed" hidden>
+    <div id="edm" hidden>
+      <div class="row"><button class="b undo" disabled>↶ Voltar (desfazer)</button><button class="b redo" disabled>↷ Refazer</button></div>
+      <h2 id="mt">—</h2>
+      <p class="note" id="mn"></p>
+      <p class="note">Arraste as setas no palco para mover todas juntas. Com "Girar LED", o grupo gira junto em volta do centro.</p>
+      <div class="row"><button class="b" id="mBack">↑ Mais para trás</button><button class="b" id="mFwd">↓ Mais para frente</button></div>
+      <div class="row"><button class="b" id="mUp">Subir 10 cm</button><button class="b" id="mDown">Descer 10 cm</button></div>
+      <h3>Virar cada placa (usa o ponto fixo escolhido numa placa)</h3>
+      <div class="row"><button class="b" id="mIn">Virar p/ dentro 5°</button><button class="b" id="mOut">Virar p/ fora 5°</button></div>
+      <div class="row"><button class="b" id="mTF">Topo p/ frente</button><button class="b" id="mTB">Topo p/ trás</button></div>
+      <h3>Vídeo nas selecionadas</h3>
+      <label class="file"><input type="file" id="mfile" accept="video/*"><span>Adicionar o mesmo vídeo em todas as selecionadas</span></label>
+      <div class="seg" id="mfit" style="margin-top:8px" aria-label="Encaixe do vídeo">
+        <button data-f="cover" aria-pressed="false">Preencher</button>
+        <button data-f="contain" aria-pressed="false">Mostrar inteiro</button>
+        <button data-f="stretch" aria-pressed="false">Esticar</button>
+      </div>
+      <div class="row"><button class="b dng" id="mVDel">Tirar vídeo das selecionadas</button></div>
+      <h3>Seleção</h3>
+      <div class="row"><button class="b" id="mDup">Duplicar selecionadas</button><button class="b dng" id="mDel">Excluir selecionadas</button></div>
+      <div class="row"><button class="b" id="mClr">Limpar seleção</button></div>
+    </div>
     <div id="ed-empty" class="empty">Toque num LED no palco ou na biblioteca para editar.</div>
     <div id="ed">
       <div class="row"><button class="b undo" disabled>↶ Voltar (desfazer)</button><button class="b redo" disabled>↷ Refazer</button></div>
@@ -2683,7 +2710,8 @@ const num=(v,d)=>{v=parseFloat(v);return isFinite(v)?v:d};
 const r2=v=>Math.round(v*100)/100;
 const defaults=()=>P.map(([name,mx,my,w,h,col],i)=>({id:'d'+i,name,col,mx,my,w,h,x:r2((mx+w/2-1063)*0.01),y:r2(0.6+(980-my-h/2)*0.01),z:0,ry:0,rx:0,vid:null,fit:'cover'}));
 let cfg={mapW:2126,mapH:980,pitch:10,src:'map'};
-let leds=[],selId=null;
+let leds=[],selId=null,sel=new Set(),multi=false;
+function clearSel(){sel.clear();selId=null}
 const PKEY='led3d.projects';let projects=[],pid=null;
 function clean(a){return a.filter(l=>l&&typeof l==='object').map((l,i)=>({id:String(l.id||('n'+Date.now()+i)),name:String(l.name||'LED').slice(0,40),col:/^#[0-9a-f]{6}$/i.test(l.col)?l.col:PAL[i%PAL.length],mx:Math.round(num(l.mx,0)),my:Math.round(num(l.my,0)),w:Math.max(1,Math.round(num(l.w,128))),h:Math.max(1,Math.round(num(l.h,128))),x:num(l.x,0),y:num(l.y,1),z:num(l.z,0),ry:num(l.ry,0),rx:num(l.rx,0),vid:typeof l.vid==='string'?l.vid.slice(0,40):null,fit:['cover','contain','stretch'].includes(l.fit)?l.fit:'cover'}))}
 try{const p=JSON.parse(localStorage.getItem(PKEY));if(Array.isArray(p))projects=p.filter(x=>x&&typeof x.id==='string'&&Array.isArray(x.leds))}catch(e){}
@@ -2817,30 +2845,48 @@ function place(l){
   const b=Math.max(0.001,l.y-g.userData.ph/2),leg=g.userData.leg;
   leg.visible=l.y-g.userData.ph/2>0.02;leg.scale.y=b;leg.position.set(0,-g.userData.ph/2-b/2,-DEPTH);
 }
-function rebuildAll(){for(const id of [...meshes.keys()])drop(id);leds.forEach(build);if(selId)select(selId,false)}
+function rebuildAll(){for(const id of [...meshes.keys()])drop(id);leds.forEach(build);refreshSel(false)}
 
 // --- arrastar
 const tc=new THREE.TransformControls(cam,renderer.domElement);
 tc.setSize(1.1);scene.add(tc);
-tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(!e.value)save()});
+const pivotObj=new THREE.Object3D();scene.add(pivotObj);let mStart=null;
+const selLeds=()=>leds.filter(l=>sel.has(l.id));
+function placePivot(){const a=selLeds();if(!a.length)return;pivotObj.position.set(a.reduce((s,l)=>s+l.x,0)/a.length,a.reduce((s,l)=>s+l.y,0)/a.length,a.reduce((s,l)=>s+l.z,0)/a.length);pivotObj.rotation.set(0,0,0)}
+tc.addEventListener('dragging-changed',e=>{
+  orbit.enabled=!e.value;
+  if(e.value&&tc.object===pivotObj)mStart={p:pivotObj.position.clone(),r:pivotObj.rotation.y,l:selLeds().map(l=>({l,x:l.x,y:l.y,z:l.z,ry:l.ry}))};
+  if(!e.value){if(tc.object===pivotObj){mStart=null;placePivot();renderList()}save()}
+});
+function multiMove(){
+  if(!mStart)return;const d=pivotObj.rotation.y-mStart.r,c=Math.cos(d),sn=Math.sin(d),P=pivotObj.position;
+  for(const o of mStart.l){const ox=o.x-mStart.p.x,oz=o.z-mStart.p.z;o.l.x=r2(P.x+ox*c+oz*sn);o.l.z=r2(P.z-ox*sn+oz*c);o.l.y=r2(Math.max(0,o.y+P.y-mStart.p.y));o.l.ry=Math.round(o.ry+d*180/Math.PI);place(o.l)}
+}
 tc.addEventListener('objectChange',()=>{
+  if(tc.object===pivotObj){multiMove();return}
   const l=cur();if(!l)return;const g=meshes.get(l.id);
   l.x=r2(g.position.x);l.y=r2(Math.max(0,g.position.y));l.z=r2(g.position.z);g.rotation.reorder('YXZ');l.ry=Math.round(g.rotation.y*180/Math.PI);l.rx=Math.round(g.rotation.x*180/Math.PI);
   place(l);fillForm(true);
 });
-function setMode(m){tc.setMode(m);tc.setSpace(m==='rotate'?'local':'world');tc.showX=true;tc.showZ=m==='translate';$('tMove').setAttribute('aria-pressed',m==='translate');$('tRot').setAttribute('aria-pressed',m==='rotate')}
+function setMode(m){tc.setMode(m);tc.setSpace(m==='rotate'?'local':'world');gizmoAxes();$('tMove').setAttribute('aria-pressed',m==='translate');$('tRot').setAttribute('aria-pressed',m==='rotate')}
 $('tMove').onclick=()=>setMode('translate');$('tRot').onclick=()=>setMode('rotate');
 $('tSnap').onclick=()=>{const on=$('tSnap').getAttribute('aria-pressed')!=='true';$('tSnap').setAttribute('aria-pressed',on);tc.setTranslationSnap(on?0.1:null);tc.setRotationSnap(on?Math.PI/12:null)};
 setMode('translate');
 
 // --- seleção
-const cur=()=>leds.find(l=>l.id===selId);
-function select(id,openTab=true){
-  for(const g of meshes.values())g.userData.frame.visible=false;
-  selId=id;const g=id&&meshes.get(id);
-  if(g){g.userData.frame.visible=true;tc.attach(g)}else tc.detach();
-  renderList();fillForm();if(openTab&&id)tab('ed');
+function gizmoAxes(){const t=tc.getMode()==='translate';tc.showX=t||tc.object!==pivotObj;tc.showZ=t}
+const cur=()=>sel.size===1?leds.find(l=>l.id===selId):null;
+function select(id,openTab=true){sel=new Set(id?[id]:[]);selId=id||null;refreshSel(openTab)}
+function toggleSel(id,openTab=true){if(sel.has(id))sel.delete(id);else sel.add(id);selId=sel.size?[...sel].pop():null;refreshSel(openTab)}
+function refreshSel(openTab){
+  sel=new Set([...sel].filter(id=>meshes.has(id)));if(!sel.has(selId))selId=sel.size?[...sel].pop():null;
+  for(const [id,g] of meshes)g.userData.frame.visible=sel.has(id);
+  if(sel.size>1){placePivot();tc.attach(pivotObj)}else if(selId)tc.attach(meshes.get(selId));else tc.detach();
+  gizmoAxes();renderList();fillForm();if(openTab&&sel.size)tab('ed');
+  $('tMulti').textContent=multi?`Selecionando (${sel.size})`:'Selecionar vários';
 }
+$('tMulti').onclick=()=>{multi=!multi;$('tMulti').setAttribute('aria-pressed',multi);$('tAll').hidden=!multi;if(!multi&&sel.size>1)select(selId,false);else refreshSel(false)};
+$('tAll').onclick=()=>{sel=new Set(leds.map(l=>l.id));selId=leds.length?leds[leds.length-1].id:null;refreshSel(true)};
 const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let down=null;
 renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
 renderer.domElement.addEventListener('pointerup',e=>{
@@ -2848,7 +2894,7 @@ renderer.domElement.addEventListener('pointerup',e=>{
   if(tc.axis)return;
   const r=renderer.domElement.getBoundingClientRect();
   mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);
-  const hit=ray.intersectObjects(faces)[0];select(hit?hit.object.userData.id:null,!!hit);
+  const hit=ray.intersectObjects(faces)[0];if(multi){if(hit)toggleSel(hit.object.userData.id)}else select(hit?hit.object.userData.id:null,!!hit);
 });
 
 // --- interface
@@ -2860,15 +2906,19 @@ function renderList(){
   const ul=$('list');ul.replaceChildren();
   for(const l of leds){
     const li=document.createElement('li'),b=document.createElement('button');
-    b.setAttribute('aria-current',l.id===selId);
+    b.setAttribute('aria-current',sel.has(l.id));
     const sw=document.createElement('span');sw.className='sw';sw.style.background=l.col;
     const nm=document.createElement('span');nm.className='nm';nm.textContent=l.name;
     const sz=document.createElement('span');sz.className='sz';sz.textContent=`${l.w} × ${l.h} px${l.vid?' · vídeo':''}`;
-    b.append(sw,nm,sz);b.onclick=()=>select(l.id);li.append(b);ul.append(li);
+    if(multi){const ck=document.createElement('span');ck.className='ck'+(sel.has(l.id)?' on':'');ck.textContent=sel.has(l.id)?'✓':'';b.append(ck)}
+    b.append(sw,nm,sz);b.onclick=()=>multi?toggleSel(l.id,false):select(l.id);li.append(b);ul.append(li);
   }
 }
 const F=['name','col','w','h','mx','my','x','y','z','ry','rx'];
 function fillForm(onlyPos){
+  const many=sel.size>1;$('edm').hidden=!many;
+  if(many){$('ed-empty').hidden=true;$('ed').hidden=true;const a=selLeds();$('mt').textContent=`${a.length} placas selecionadas`;$('mn').textContent=a.map(l=>l.name).join(', ');
+    const f=a.every(l=>l.fit===a[0].fit)?a[0].fit:null;for(const b of $('mfit').children)b.setAttribute('aria-pressed',b.dataset.f===f);return}
   const l=cur();$('ed-empty').hidden=!!l;$('ed').hidden=!l;if(!l)return;
   for(const f of (onlyPos?['x','y','z','ry','rx']:F)){const el=$('f-'+f);if(document.activeElement!==el)el.value=l[f]}
   $('ed-title').textContent=l.name;
@@ -2914,7 +2964,27 @@ function setYaw(l,deg){
   }
   l.ry=deg;place(l);
 }
-function turn(dir){const l=cur();if(!l)return;const side=l.x<-0.05?1:l.x>0.05?-1:1;setYaw(l,l.ry+5*side*dir);fillForm(true);save()}
+function turnLed(l,dir){const side=l.x<-0.05?1:l.x>0.05?-1:1;setYaw(l,l.ry+5*side*dir)}
+function turn(dir){const l=cur();if(!l)return;turnLed(l,dir);fillForm(true);save()}
+// ações em várias placas
+function multiDo(fn){const a=selLeds();if(a.length<2)return;a.forEach(fn);a.forEach(place);placePivot();renderList();fillForm();save()}
+$('mBack').onclick=()=>multiDo(l=>l.z=r2(l.z-0.25));$('mFwd').onclick=()=>multiDo(l=>l.z=r2(l.z+0.25));
+$('mUp').onclick=()=>multiDo(l=>l.y=r2(l.y+0.1));$('mDown').onclick=()=>multiDo(l=>l.y=r2(Math.max(0,l.y-0.1)));
+$('mIn').onclick=()=>multiDo(l=>turnLed(l,1));$('mOut').onclick=()=>multiDo(l=>turnLed(l,-1));
+$('mTF').onclick=()=>multiDo(l=>l.rx+=5);$('mTB').onclick=()=>multiDo(l=>l.rx-=5);
+$('mfile').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';const a=selLeds();if(!f||!a.length)return;
+  const key='c'+Date.now();loadClip(key,f,f.name);for(const l of a){l.vid=key;applyFace(l)}gcClips();renderList();save();
+  idb('readwrite',s=>s.put({blob:f,name:f.name},'clip:'+key)).catch(()=>{});
+};
+for(const b of $('mfit').children)b.onclick=()=>{for(const l of selLeds()){l.fit=b.dataset.f;applyFace(l)}fillForm();save()};
+$('mVDel').onclick=()=>{for(const l of selLeds()){l.vid=null;applyFace(l)}gcClips();renderList();save()};
+$('mDup').onclick=()=>{const a=selLeds(),ids=[];a.forEach((l,i)=>{const n={...l,id:'n'+Date.now()+'_'+i,name:(l.name+' cópia').slice(0,40),z:r2(l.z+1)};leds.push(n);build(n);ids.push(n.id)});sel=new Set(ids);selId=ids[ids.length-1];refreshSel(false);drawIf();save()};
+let mdArm=0;$('mDel').onclick=()=>{
+  if(Date.now()-mdArm>3000){mdArm=Date.now();$('mDel').textContent='Toque de novo para excluir';setTimeout(()=>$('mDel').textContent='Excluir selecionadas',3000);return}
+  mdArm=0;$('mDel').textContent='Excluir selecionadas';const a=new Set(sel);for(const id of a)drop(id);leds=leds.filter(l=>!a.has(l.id));clearSel();refreshSel(false);tab('lib');gcClips();drawIf();save();
+};
+$('mClr').onclick=()=>{clearSel();refreshSel(false)};
 $('rIn').onclick=()=>turn(1);$('rOut').onclick=()=>turn(-1);
 function tilt(d){const l=cur();if(!l)return;l.rx+=d;place(l);fillForm(true);save()}
 $('tFwd').onclick=()=>tilt(5);$('tBack').onclick=()=>tilt(-5);
@@ -2962,10 +3032,10 @@ $('m-w').onchange=()=>setMap(num($('m-w').value,cfg.mapW),cfg.mapH);
 $('m-h').onchange=()=>setMap(cfg.mapW,num($('m-h').value,cfg.mapH));
 $('m-p').onchange=()=>{cfg.pitch=Math.max(1,num($('m-p').value,cfg.pitch));rebuildAll();fillForm();save()};
 $('jCopy').onclick=()=>{navigator.clipboard.writeText($('json').value).then(()=>$('jMsg').textContent='Configuração copiada.').catch(()=>{$('json').select();$('jMsg').textContent='Selecionei o texto: copie manualmente.'})};
-$('jLoad').onclick=()=>{try{const s=JSON.parse($('json').value);if(!Array.isArray(s.leds))throw 0;leds=clean(s.leds).map(l=>({...l,vid:clips.has(l.vid)?l.vid:null}));if(s.cfg){cfg.pitch=Math.max(1,num(s.cfg.pitch,cfg.pitch));cfg.mapW=num(s.cfg.mapW,cfg.mapW);cfg.mapH=num(s.cfg.mapH,cfg.mapH)}selId=null;setMap(cfg.mapW,cfg.mapH);renderList();fillForm();$('jMsg').textContent='Configuração aplicada.'}catch(e){$('jMsg').textContent='Texto inválido: cole a configuração copiada daqui.'}};
+$('jLoad').onclick=()=>{try{const s=JSON.parse($('json').value);if(!Array.isArray(s.leds))throw 0;leds=clean(s.leds).map(l=>({...l,vid:clips.has(l.vid)?l.vid:null}));if(s.cfg){cfg.pitch=Math.max(1,num(s.cfg.pitch,cfg.pitch));cfg.mapW=num(s.cfg.mapW,cfg.mapW);cfg.mapH=num(s.cfg.mapH,cfg.mapH)}clearSel();setMap(cfg.mapW,cfg.mapH);renderList();fillForm();$('jMsg').textContent='Configuração aplicada.'}catch(e){$('jMsg').textContent='Texto inválido: cole a configuração copiada daqui.'}};
 let rsArm=0;$('reset').onclick=()=>{
   if(Date.now()-rsArm>3000){rsArm=Date.now();$('reset').textContent='Toque de novo para restaurar';setTimeout(()=>$('reset').textContent='Trocar pelas 14 placas do modelo',3000);return}
-  rsArm=0;$('reset').textContent='Trocar pelas 14 placas do modelo';leds=defaults();cfg.pitch=10;selId=null;setMap(2126,980);gcClips();renderList();fillForm();
+  rsArm=0;$('reset').textContent='Trocar pelas 14 placas do modelo';leds=defaults();cfg.pitch=10;clearSel();setMap(2126,980);gcClips();renderList();fillForm();
 };
 
 // --- câmera e loop
@@ -2983,7 +3053,7 @@ function ensureClips(){
 function undoUI(){for(const b of document.querySelectorAll('.undo'))b.disabled=!undoS.length;for(const b of document.querySelectorAll('.redo'))b.disabled=!redoS.length}
 function restore(s){
   const o=JSON.parse(s);leds=clean(o.leds);cfg.pitch=o.cfg.pitch;lastSnap=s;
-  if(!leds.some(l=>l.id===selId))selId=null;
+  sel=new Set([...sel].filter(id=>leds.some(l=>l.id===id)));if(!sel.has(selId))selId=sel.size?[...sel].pop():null;
   setMap(o.cfg.mapW,o.cfg.mapH);gcClips();ensureClips();setSrc(o.cfg.src==='vid'&&!hasVideo?'map':o.cfg.src);
   renderList();fillForm();lastSnap=snap();commit();
 }
@@ -3046,7 +3116,7 @@ function purge(){
 }
 function openProject(id){
   const p=projects.find(x=>x.id===id);if(!p)return;
-  pid=id;selId=null;undoS.length=0;redoS.length=0;lastSnap=null;
+  pid=id;clearSel();undoS.length=0;redoS.length=0;lastSnap=null;
   leds=clean(p.leds||[]);const c=p.cfg||{};cfg.pitch=Math.max(1,num(c.pitch,10));
   clearVideo();
   setMap(num(c.mapW,2126),num(c.mapH,980));gcClips();ensureClips();
