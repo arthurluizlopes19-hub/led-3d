@@ -300,9 +300,20 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 
   <section class="pane" id="p-map" hidden>
     <h2>Salvar mapa</h2>
-    <p class="note">Gera uma imagem PNG. No computador você escolhe a pasta onde salvar; no celular abre a opção de salvar ou compartilhar.</p>
+    <p class="note">Salve como imagem (PNG) ou grave um vídeo. No computador você escolhe a pasta onde salvar; no celular abre a opção de salvar ou compartilhar.</p>
+    <h3>Salvar imagem</h3>
     <div class="row"><button class="b pri" id="sBoth">Mapa + LED 3D (uma imagem)</button></div>
     <div class="row"><button class="b" id="sMap">Só o mapa (para o servidor de mídia)</button><button class="b" id="s3d">Só a imagem 3D</button></div>
+    <h3>Gravar vídeo</h3>
+    <div class="seg" id="rKind">
+      <button data-k="both" aria-pressed="true">Mapa + 3D</button>
+      <button data-k="map" aria-pressed="false">Só o mapa</button>
+      <button data-k="3d" aria-pressed="false">Só o 3D</button>
+    </div>
+    <div class="grid" style="margin-top:8px"><label style="grid-column:1/-1">Duração<select id="rDur">
+      <option value="loop">Um loop completo do vídeo</option><option value="5">5 segundos</option><option value="10">10 segundos</option><option value="15">15 segundos</option><option value="30">30 segundos</option><option value="60">1 minuto</option></select></label></div>
+    <div class="row"><button class="b pri" id="rGo">Gravar vídeo</button></div>
+    <p class="note" id="rInfo">"Só o mapa" grava exatamente o que vai para o servidor de mídia: o vídeo do mapa e os vídeos de cada placa nas posições do mapa. Os vídeos começam do início ao gravar.</p>
     <h3>Mapa de pixels</h3>
     <div class="grid g3">
       <label>Largura px<input id="m-w" type="number" min="16" step="1" inputmode="numeric"></label>
@@ -3136,15 +3147,63 @@ function sheet(){
 }
 async function saveCanvas(c,name){
   const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob){toast('Não consegui gerar a imagem.');return}
-  if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:'Imagem PNG',accept:{'image/png':['.png']}}]});const w=await h.createWritable();await w.write(blob);await w.close();toast('Imagem salva.');return}catch(e){if(e&&e.name==='AbortError')return}}
-  const file=new File([blob],name,{type:'image/png'});
-  if(/Android|iPhone|iPad/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e&&e.name==='AbortError')return}}
-  const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Imagem salva na pasta de downloads.');
+  return saveBlob(blob,name,'image/png','.png','Imagem PNG');
 }
+async function saveBlob(blob,name,mime,ext,desc){
+  if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:desc,accept:{[mime]:[ext]}}]});const w=await h.createWritable();await w.write(blob);await w.close();toast('Arquivo salvo.');return}catch(e){if(e&&e.name==='AbortError')return}}
+  const file=new File([blob],name,{type:mime});
+  if(/Android|iPhone|iPad/i.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:name});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),20000);toast('Arquivo salvo na pasta de downloads.');
+}
+// --- gravar vídeo
+let rKind='both',rec=null;
+for(const b of $('rKind').children)b.onclick=()=>{rKind=b.dataset.k;for(const x of $('rKind').children)x.setAttribute('aria-pressed',x===b)};
+function allVideos(){const v=[];if(hasVideo&&cfg.src==='vid')v.push(video);for(const l of leds){const c=l.vid&&clips.get(l.vid);if(c&&!v.includes(c.el))v.push(c.el)}return v}
+function paintMapFrame(x,W,H){
+  const sx=W/cfg.mapW,sy=H/cfg.mapH;x.fillStyle='#000';x.fillRect(0,0,W,H);
+  if(cfg.src==='vid'&&hasVideo&&video.videoWidth)x.drawImage(video,0,0,W,H);else x.drawImage(cv,0,0,W,H);
+  for(const l of leds){const c=l.vid&&clips.get(l.vid);if(!c||!c.el.videoWidth)continue;
+    const dx=l.mx*sx,dy=l.my*sy,dw=l.w*sx,dh=l.h*sy,vw=c.el.videoWidth,vh=c.el.videoHeight,va=vw/vh,pa=l.w/l.h;
+    x.fillStyle='#000';x.fillRect(dx,dy,dw,dh);
+    if(l.fit==='stretch')x.drawImage(c.el,dx,dy,dw,dh);
+    else if(l.fit==='contain'){let w=dw,h=dh;if(va>pa)h=dw/va;else w=dh*va;x.drawImage(c.el,dx+(dw-w)/2,dy+(dh-h)/2,w,h)}
+    else{let sw=vw,sh=vh;if(va>pa)sw=vh*pa;else sh=vw/pa;x.drawImage(c.el,(vw-sw)/2,(vh-sh)/2,sw,sh,dx,dy,dw,dh)}}
+}
+function recFrame(){
+  const r=rec,x=r.x,d=renderer.domElement;
+  if(r.kind==='map')paintMapFrame(x,r.c.width,r.c.height);
+  else if(r.kind==='3d')x.drawImage(d,0,0,r.c.width,r.c.height);
+  else{const W=r.c.width,p=r.pad;x.fillStyle='#050608';x.fillRect(0,0,W,r.c.height);x.fillStyle='#f3f5fa';x.font=`800 ${r.hd*.55}px Outfit, sans-serif`;x.textBaseline='middle';x.fillText(fname(),p,p+r.hd/2);
+    x.save();x.translate(p,p+r.hd);paintMapFrame(x,W-p*2,r.mh);x.restore();x.drawImage(d,p,p*2+r.hd+r.mh,W-p*2,r.sh)}
+  const el=(performance.now()-r.t0)/1000;if(el>=r.dur)stopRec();else if(Math.floor(el*2)!==r.last){r.last=Math.floor(el*2);$('rGo').textContent=`Parar e salvar (${Math.floor(el)}/${Math.round(r.dur)} s)`}
+}
+function pickMime(){for(const m of['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return''}
+function startRec(){
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){toast('Este navegador não grava vídeo. Use o Chrome, Edge ou Safari atualizado.');return}
+  const mime=pickMime(),c=document.createElement('canvas'),d=renderer.domElement,even=v=>Math.max(2,Math.round(v/2)*2);let r={kind:rKind,c};
+  if(rKind==='map'){const k=Math.min(1,3840/cfg.mapW,2160/cfg.mapH);c.width=even(cfg.mapW*k);c.height=even(cfg.mapH*k)}
+  else if(rKind==='3d'){c.width=even(d.width);c.height=even(d.height)}
+  else{const W=1920,p=40,hd=90,mh=Math.round(cfg.mapH*(W-p*2)/cfg.mapW),sh=Math.round(d.height*(W-p*2)/d.width);c.width=W;c.height=even(hd+mh+sh+p*3);Object.assign(r,{pad:p,hd,mh,sh})}
+  r.x=c.getContext('2d');
+  const vids=allVideos();let dur=$('rDur').value==='loop'?Math.max(0,...vids.map(v=>isFinite(v.duration)?v.duration:0)):num($('rDur').value,10);
+  if(!dur){dur=10;toast('Sem vídeo carregado: gravando 10 segundos.')}
+  dur=Math.min(dur,120);for(const v of vids){try{v.currentTime=0;v.play().catch(()=>{})}catch(e){}}
+  for(const g of meshes.values())g.userData.frame.visible=false;tc.visible=false;
+  const st=c.captureStream(30),chunks=[];let mr;
+  try{mr=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:rKind==='3d'?8e6:14e6}:undefined)}catch(e){toast('Não consegui iniciar a gravação neste navegador.');return}
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  mr.onstop=()=>{const type=(mr.mimeType||mime||'video/webm').split(';')[0],ext=type.includes('mp4')?'.mp4':'.webm',blob=new Blob(chunks,{type});
+    const base=r.kind==='map'?`Mapa LED - ${fname()} - ${cfg.mapW}x${cfg.mapH}`:r.kind==='3d'?`LED 3D - ${fname()}`:`Mapa e LED 3D - ${fname()}`;
+    saveBlob(blob,base+ext,type,ext,'Vídeo');if(ext==='.webm')toast('Vídeo salvo em WebM. Se o seu programa não abrir, converta para MP4 ou grave pelo Safari ou Chrome atualizado.',true)};
+  Object.assign(r,{mr,dur,t0:performance.now(),last:-1});rec=r;recFrame();mr.start(500);
+  $('rGo').classList.remove('pri');$('rGo').classList.add('dng');
+}
+function stopRec(){if(!rec)return;const r=rec;rec=null;try{r.mr.stop()}catch(e){}for(const id of sel){const g=meshes.get(id);if(g)g.userData.frame.visible=true}tc.visible=true;$('rGo').textContent='Gravar vídeo';$('rGo').classList.add('pri');$('rGo').classList.remove('dng')}
+$('rGo').onclick=()=>rec?stopRec():startRec();
 $('sMap').onclick=()=>saveCanvas(mapCanvas(),`Mapa LED - ${fname()} - ${cfg.mapW}x${cfg.mapH}.png`);
 $('s3d').onclick=()=>saveCanvas(shot3D(2),`LED 3D - ${fname()}.png`);
 $('sBoth').onclick=()=>saveCanvas(sheet(),`Mapa e LED 3D - ${fname()}.png`);
-$('tSave').onclick=()=>{tab('map');$('p-map').scrollTop=0;$('sBoth').focus()};
+$('tSave').onclick=()=>{if(rec)return stopRec();tab('map');$('p-map').scrollTop=0;$('sBoth').focus()};
 function front(){const yMid=leds.length?leds.reduce((a,l)=>a+l.y,0)/leds.length:4;orbit.target.set(0,yMid,0);const a=cam.aspect;cam.position.set(-5,yMid+2.5,a<0.9?38:a<1.3?33:23);orbit.update()}
 $('tFront').onclick=front;
 function size(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
@@ -3177,7 +3236,7 @@ function thumb(){
     renderer.render(scene,cam);const c=document.createElement('canvas'),d=renderer.domElement;c.width=400;c.height=Math.max(1,Math.round(400*d.height/d.width));
     c.getContext('2d').drawImage(d,0,0,c.width,c.height);f.forEach(([o,v])=>o.visible=v);tc.visible=tv;return c.toDataURL('image/jpeg',0.7)}catch(e){return null}
 }
-function showHome(){
+function showHome(){if(rec)stopRec();
   if(pid){commit();const p=proj();if(p){const t=thumb();if(t)p.thumb=t;persist(p)}}
   video.pause();for(const c of clips.values())c.el.pause();
   $('home').hidden=false;renderHome();purge();
@@ -3331,7 +3390,7 @@ const homeOn=()=>!$('home').hidden;
 if(/\/led3d\/?(index\.html)?$/.test(location.pathname))$('brand').href='../';
 undoUI();renderHome();cloudInit();
 document.fonts&&document.fonts.ready.then(drawIf);
-function loop(t){requestAnimationFrame(loop);if(homeOn())return;if(cfg.src==='anim')drawAnim(t);orbit.update();renderer.render(scene,cam)}
+function loop(t){requestAnimationFrame(loop);if(homeOn())return;if(cfg.src==='anim')drawAnim(t);orbit.update();renderer.render(scene,cam);if(rec)recFrame()}
 requestAnimationFrame(loop);
 }
 </script>
