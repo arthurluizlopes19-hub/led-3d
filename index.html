@@ -80,6 +80,8 @@ h3::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ac
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
 .grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 label{display:block;font-size:12px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chips button{background:var(--pn2);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;cursor:pointer;min-height:34px}.chips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.li img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;display:block;background:#000}
 label input,label select,textarea{display:block;width:100%;margin-top:3px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:16px;min-height:42px}
 label input:focus,textarea:focus,.new input:focus{border-color:var(--acc);outline:none}
 input[type=color]{padding:3px;height:42px}
@@ -237,6 +239,7 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
         <button class="b" id="zFwd">↓ Mais para frente</button>
       </div>
       <div class="row"><button class="b" id="floorBtn">Apoiar no chão</button></div>
+      <div class="row"><button class="b" id="pTxt">Texto nesta placa</button><button class="b" id="pLg">Logo nesta placa</button></div>
 
       <h3>Virar para dentro ou para fora</h3>
       <div class="seg" id="pivot" aria-label="Girar a partir de">
@@ -291,22 +294,38 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
     <h3>Biblioteca de animações</h3>
     <p class="note" id="lcount"></p>
     <div class="seg" id="lcat">
+      <button data-c="stock" aria-pressed="false">Vídeos</button>
       <button data-c="bg" aria-pressed="true">Fundos</button>
       <button data-c="text" aria-pressed="false">Textos</button>
       <button data-c="logo" aria-pressed="false">Logos</button>
+    </div>
+    <div id="lstock" hidden>
+      <div id="pxkey" hidden>
+        <p class="note">Os vídeos vêm do banco gratuito do <a href="https://www.pexels.com/api/" target="_blank" rel="noopener" style="color:var(--acc-hi)">Pexels</a>. Crie uma chave grátis em pexels.com/api e cole aqui (só uma vez).</p>
+        <div class="grid"><label style="grid-column:1/-1">Chave da API do Pexels<input id="pxk" autocomplete="off" spellcheck="false"></label></div>
+        <div class="row"><button class="b pri" id="pxsave">Salvar chave</button></div>
+      </div>
+      <div class="chips" id="ptopics"></div>
     </div>
     <div id="ltext" hidden>
       <div class="grid" style="margin-top:10px">
         <label style="grid-column:1/-1">Texto<input id="ltv" maxlength="60" placeholder="Seu texto"></label>
         <label>Cor<input id="ltc" type="color" value="#ffffff"></label>
         <label>Tamanho<input id="lts" type="range" min="0.3" max="2" step="0.05" value="1"></label>
+        <label style="grid-column:1/-1">Onde mostrar o texto<select id="ltg"></select></label>
+        <label>Posição horizontal<input id="ltx" type="range" min="-1" max="1" step="0.02" value="0"></label>
+        <label>Posição vertical<input id="lty" type="range" min="-1" max="1" step="0.02" value="0"></label>
       </div>
+      <div class="row"><button class="b" id="ltvert" aria-pressed="false">Texto na vertical</button><button class="b" id="ltctr">Centralizar</button></div>
     </div>
     <div id="llogo" hidden>
       <label class="file" style="margin-top:10px"><input type="file" id="lfile" accept="image/*"><span id="llabel">Enviar logo (PNG com fundo transparente fica melhor)</span></label>
       <div class="grid" style="margin-top:8px">
         <label>Tamanho<input id="lls" type="range" min="0.2" max="1.6" step="0.05" value="1"></label>
         <label>&nbsp;<button class="b dng" id="ldel" style="width:100%;margin-top:3px;min-height:42px">Tirar logo</button></label>
+        <label style="grid-column:1/-1">Onde mostrar a logo<select id="llg"></select></label>
+        <label>Posição horizontal<input id="llx" type="range" min="-1" max="1" step="0.02" value="0"></label>
+        <label>Posição vertical<input id="lly" type="range" min="-1" max="1" step="0.02" value="0"></label>
       </div>
     </div>
     <div class="grid" style="margin-top:8px">
@@ -314,6 +333,8 @@ ul.lib{list-style:none;margin:0;padding:0;display:grid;gap:4px}
       <label>Velocidade<input id="lsp" type="range" min="0.2" max="3" step="0.1" value="1"></label>
     </div>
     <div class="lgrid" id="lgrid"></div>
+    <div class="row" id="pmorerow" hidden><button class="b" id="pmore">Carregar mais vídeos</button></div>
+    <p class="note" id="pxcredit" hidden>Vídeos fornecidos pelo <a href="https://www.pexels.com" target="_blank" rel="noopener" style="color:var(--acc-hi)">Pexels</a>.</p>
     <p class="note">Fundo, texto e logo tocam juntos, em camadas, e repetem em loop. Escolha "Nenhum" para tirar o texto ou a logo.</p>
     <h3>Vídeo próprio</h3>
     <label class="file" id="drop">
@@ -3227,12 +3248,17 @@ const LIB={
  text:TFX.flatMap(([e,n])=>TST.map(([s,sn])=>({id:e+'.'+s,name:n+' · '+sn}))),
  logo:LFX.flatMap(([e,n])=>LST.map(([s,sn])=>({id:e+'.'+s,name:n+' · '+sn})))
 };
-const DEF_CONTENT={bg:'fluido.arthur',text:null,textValue:'FORMATURA 2026',textColor:'#ffffff',textSize:1,logo:null,logoSize:1,speed:1};
+const DEF_CONTENT={bg:'fluido.arthur',bgVideo:null,text:null,textValue:'FORMATURA 2026',textColor:'#ffffff',textSize:1,textTarget:'',textX:0,textY:0,textVert:false,logo:null,logoSize:1,logoTarget:'',logoX:0,logoY:0,speed:1};
 let content={...DEF_CONTENT},logoData=null,logoImg=null;
 function setLogo(data){logoData=typeof data==='string'&&data.startsWith('data:image/')?data:null;logoImg=null;if(logoData){const im=new Image();im.onload=()=>{logoImg=im;libDirty('logo')};im.src=logoData}else libDirty('logo')}
 const phLogo=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#1a4dff';x.beginPath();x.arc(128,128,120,0,7);x.fill();x.fillStyle='#fff';x.font='800 64px Outfit, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('LOGO',128,134);return c})();
 const findFx=(list,id)=>{if(!id)return null;const [a,b]=id.split('.');const f=list.find(x=>x[0]===a);return f?[f,b]:null};
+const bgVid=document.createElement('video');bgVid.loop=true;bgVid.muted=true;bgVid.playsInline=true;bgVid.setAttribute('playsinline','');bgVid.crossOrigin='anonymous';let bgBad=false;
+bgVid.addEventListener('error',()=>{if(bgVid.getAttribute('src')){bgBad=true;toast('Esse vídeo do banco não carregou. Tente outro.')}});
+function setBgVideo(v){const u=v&&typeof v.url==='string'&&/^https:\/\//.test(v.url)?v.url:'';if(bgVid.getAttribute('src')===u)return;bgBad=false;if(u){bgVid.src=u;bgVid.play().catch(()=>{})}else{bgVid.removeAttribute('src');bgVid.load()}}
+document.addEventListener('pointerdown',()=>{if(bgVid.getAttribute('src')&&bgVid.paused)bgVid.play().catch(()=>{})},{passive:true});
 function drawBg(c,W,H,t,id){
+  if(typeof id==='string'&&id.startsWith('px:')){c.fillStyle='#000';c.fillRect(0,0,W,H);if(!bgBad&&bgVid.videoWidth){const va=bgVid.videoWidth/bgVid.videoHeight;let w=W,h=H;if(va>W/H)w=H*va;else h=W/va;c.drawImage(bgVid,(W-w)/2,(H-h)/2,w,h)}return}
   if(id==='video'){c.fillStyle='#000';c.fillRect(0,0,W,H);if(hasVideo&&video.videoWidth){const va=video.videoWidth/video.videoHeight,ca=W/H;let w=W,h=H;if(va>ca)w=H*va;else h=W/va;c.drawImage(video,(W-w)/2,(H-h)/2,w,h)}return}
   const f=findFx(BG,id);if(!f){c.fillStyle='#000';c.fillRect(0,0,W,H);return}
   const P=(PALS.find(p=>p[0]===f[1])||PALS[0])[2];c.save();f[0][2](c,W,H,t,P);c.restore();
@@ -3282,14 +3308,19 @@ function drawLogo(c,W,H,t,id,size){
 let shc,shx,showTex;
 function makeShow(){const sc=Math.min(1,1280/cfg.mapW);shc=document.createElement('canvas');shc.width=Math.max(16,Math.round(cfg.mapW*sc));shc.height=Math.max(16,Math.round(cfg.mapH*sc));shx=shc.getContext('2d');if(showTex)showTex.dispose();showTex=new THREE.CanvasTexture(shc);showTex.encoding=THREE.sRGBEncoding;if(cfg.src==='show'){ledMat.map=showTex;ledMat.needsUpdate=true}}
 let lastShow=0;
+function region(target){const l=target&&leds.find(x=>x.id===target),sc=shc.width/cfg.mapW;return l?[l.mx*sc,l.my*sc,l.w*sc,l.h*sc]:[0,0,shc.width,shc.height]}
+function inRegion(target,ox,oy,vert,fn){const [rx,ry,rw,rh]=region(target);shx.save();shx.beginPath();shx.rect(rx,ry,rw,rh);shx.clip();shx.translate(rx+rw/2+(ox||0)*rw/2,ry+rh/2+(oy||0)*rh/2);let w=rw,h=rh;if(vert){shx.rotate(-Math.PI/2);w=rh;h=rw}shx.translate(-w/2,-h/2);fn(w,h);shx.restore()}
 function drawShow(ms,force){
   if(!shc)makeShow();if(!force&&ms-lastShow<33)return;lastShow=ms;
   const t=ms/1000*(content.speed||1),W=shc.width,H=shc.height;
-  drawBg(shx,W,H,t,content.bg);drawLogo(shx,W,H,t,content.logo,content.logoSize||1);drawText(shx,W,H,t,content.text,content.textValue,content.textColor,content.textSize||1);
+  drawBg(shx,W,H,t,content.bg);
+  if(content.bg&&content.bg.startsWith('px:')&&!bgBad&&bgVid.videoWidth&&!drawShow.checked){drawShow.checked=1;try{shx.getImageData(0,0,1,1)}catch(e){bgBad=true;toast('O servidor desse vídeo não permite usá-lo no 3D. Escolha outro.')}}
+  if(content.logo)inRegion(content.logoTarget,content.logoX,content.logoY,false,(w,h)=>drawLogo(shx,w,h,t,content.logo,content.logoSize||1));
+  if(content.text)inRegion(content.textTarget,content.textX,content.textY,content.textVert,(w,h)=>drawText(shx,w,h,t,content.text,content.textValue,content.textColor,content.textSize||1));
   showTex.needsUpdate=true;
 }
 // --- interface da biblioteca
-let libCat='bg';const thumbs=new Map();
+let libCat='stock';const thumbs=new Map();
 const thumbObs=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){drawThumb(e.target);thumbObs.unobserve(e.target)}},{root:null,rootMargin:'200px'});
 function drawThumb(cv){
   const x=cv.getContext('2d'),W=cv.width,H=cv.height,id=cv.dataset.id,t=libCat==='bg'?1.6:0.95;x.clearRect(0,0,W,H);
@@ -3300,7 +3331,9 @@ function libDirty(cat){if(cat===libCat&&!$('p-vid').hidden)renderLib()}
 function libItems(){let list=LIB[libCat];if(libCat==='bg'&&hasVideo)list=[{id:'video',name:'Meu vídeo (enviado abaixo)'},...list];const q=$('lq').value.trim().toLowerCase();return q?list.filter(i=>i.name.toLowerCase().includes(q)):list}
 function renderLib(){
   for(const b of $('lcat').children)b.setAttribute('aria-pressed',b.dataset.c===libCat);
-  $('ltext').hidden=libCat!=='text';$('llogo').hidden=libCat!=='logo';
+  $('ltext').hidden=libCat!=='text';$('llogo').hidden=libCat!=='logo';$('lstock').hidden=libCat!=='stock';$('pxcredit').hidden=libCat!=='stock';$('pmorerow').hidden=true;
+  fillTargets();
+  if(libCat==='stock')return renderStock();
   const g=$('lgrid');g.replaceChildren();const curId=content[libCat];
   if(libCat!=='bg'){const b=document.createElement('button');b.className='li none2';b.setAttribute('aria-pressed',!curId);b.innerHTML='<span class="nt">Nenhum</span>';b.onclick=()=>pickLib(null);g.append(b)}
   for(const it of libItems()){
@@ -3308,11 +3341,62 @@ function renderLib(){
     const cv=document.createElement('canvas');cv.width=160;cv.height=90;cv.dataset.id=it.id;thumbObs.observe(cv);
     const s=document.createElement('span');s.textContent=it.name;b.append(cv,s);b.onclick=()=>pickLib(it.id);g.append(b);
   }
-  $('lcount').textContent=`${LIB.bg.length} fundos · ${LIB.text.length} textos · ${LIB.logo.length} logos`;
+  $('lcount').textContent=`Milhares de vídeos reais do Pexels · ${LIB.bg.length} fundos animados · ${LIB.text.length} textos · ${LIB.logo.length} logos`;
 }
-function pickLib(id){content={...content,[libCat]:id};if(cfg.src!=='show')setSrc('show');else save();for(const b of $('lgrid').children){const cv=b.querySelector('canvas');b.setAttribute('aria-pressed',cv?cv.dataset.id===id:!id)}}
+// --- banco de vídeos (Pexels)
+const PEXELS_KEY='';
+const TOPICS=[['Formatura','graduation'],['Festa','party'],['Luzes de palco','stage lights'],['Fogos de artifício','fireworks'],['Confete','confetti'],['Partículas','particles'],['Abstrato','abstract background'],['Neon','neon'],['Galáxia','galaxy'],['Nuvens','clouds'],['Céu','sky'],['Mar','ocean'],['Natureza','nature'],['Cidade à noite','city night'],['Fumaça','smoke'],['Fogo','fire'],['Água','water'],['Bokeh','bokeh'],['Dourado','gold glitter'],['Brilho','glitter'],['Show','concert crowd'],['Dança','dance'],['Pôr do sol','sunset'],['Flores','flowers'],['Tecnologia','technology'],['Laser','laser'],['Luzes','lights'],['Casamento','wedding'],['Esporte','sport'],['Natal','christmas']];
+let pxKey=PEXELS_KEY;try{pxKey=PEXELS_KEY||localStorage.getItem('led3d.pexels')||''}catch(e){}
+let pxQ='graduation',pxPage=1,pxList=[],pxBusy=false;
+function renderStock(){$('lcount').textContent=`Milhares de vídeos reais do Pexels · ${LIB.bg.length} fundos animados · ${LIB.text.length} textos · ${LIB.logo.length} logos`;
+  $('pxkey').hidden=!!pxKey;const tp=$('ptopics');tp.replaceChildren();
+  for(const [pt,en] of TOPICS){const b=document.createElement('button');b.textContent=pt;b.setAttribute('aria-pressed',pxQ===en);b.onclick=()=>{$('lq').value='';pxSearch(en,true)};tp.append(b)}
+  const g=$('lgrid');g.replaceChildren();
+  if(!pxKey){const p=document.createElement('p');p.className='note';p.textContent='Cole a chave do Pexels acima para ver milhares de vídeos reais.';g.append(p);return}
+  if(!pxList.length&&!pxBusy){pxSearch(pxQ,true);return}
+  for(const v of pxList){
+    const b=document.createElement('button');b.className='li';b.setAttribute('aria-pressed',content.bg==='px:'+v.id);b.title=v.by;
+    const im=document.createElement('img');im.loading='lazy';im.alt='';im.src=v.thumb;const sp=document.createElement('span');sp.textContent=`${v.dur}s · ${v.by}`;
+    b.append(im,sp);b.onclick=()=>{content={...content,bg:'px:'+v.id,bgVideo:{url:v.url,thumb:v.thumb,by:v.by,link:v.link}};drawShow.checked=0;setBgVideo(content.bgVideo);if(cfg.src!=='show')setSrc('show');else save();for(const x of g.children)x.setAttribute('aria-pressed',x===b)};
+    g.append(b);
+  }
+  $('pmorerow').hidden=!pxList.length;
+}
+async function pxSearch(q,reset){
+  if(!pxKey||pxBusy)return;pxBusy=true;if(reset){pxQ=q;pxPage=1;pxList=[];renderStock();const g=$('lgrid');const p=document.createElement('p');p.className='note';p.textContent='Buscando vídeos…';g.append(p)}
+  try{
+    const r=await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(q)}&per_page=40&page=${pxPage}&orientation=landscape`,{headers:{Authorization:pxKey}});
+    if(r.status===401||r.status===403){pxKey='';try{localStorage.removeItem('led3d.pexels')}catch(e){}toast('A chave do Pexels não foi aceita. Confira e cole de novo.');pxBusy=false;renderStock();return}
+    const d=await r.json();
+    for(const v of d.videos||[]){const fs=(v.video_files||[]).filter(f=>f.file_type==='video/mp4'&&f.link).sort((a,b)=>Math.abs((a.width||0)-1280)-Math.abs((b.width||0)-1280));if(!fs.length)continue;
+      pxList.push({id:String(v.id),url:fs[0].link,thumb:v.image,by:(v.user&&v.user.name)||'Pexels',link:v.url,dur:v.duration||0})}
+    pxPage++;
+  }catch(e){toast('Não consegui buscar no banco de vídeos agora. Verifique a internet.')}
+  pxBusy=false;if(libCat==='stock')renderStock();
+}
+$('pmore').onclick=()=>pxSearch(pxQ,false);
+$('pxsave').onclick=()=>{const k=$('pxk').value.trim();if(!k)return;pxKey=k;try{localStorage.setItem('led3d.pexels',k)}catch(e){}pxList=[];renderStock()};
+// posição do texto e da logo
+function fillTargets(){
+  for(const [id,key] of [['ltg','textTarget'],['llg','logoTarget']]){const sl=$(id),v=content[key]||'';sl.replaceChildren();
+    const o=document.createElement('option');o.value='';o.textContent='Mapa inteiro (todas as placas)';sl.append(o);
+    for(const l of leds){const x=document.createElement('option');x.value=l.id;x.textContent=`Placa: ${l.name} (${l.w}×${l.h})`;sl.append(x)}
+    sl.value=leds.some(l=>l.id===v)?v:''}
+  $('ltx').value=content.textX||0;$('lty').value=content.textY||0;$('llx').value=content.logoX||0;$('lly').value=content.logoY||0;$('ltvert').setAttribute('aria-pressed',!!content.textVert);
+}
+const setC=o=>{content={...content,...o};if(cfg.src!=='show')setSrc('show');else save()};
+$('ltg').onchange=()=>{const l=leds.find(x=>x.id===$('ltg').value);setC({textTarget:$('ltg').value,textX:0,textY:0,textVert:!!(l&&l.h>l.w*1.5)});fillTargets()};
+$('llg').onchange=()=>{setC({logoTarget:$('llg').value,logoX:0,logoY:0});fillTargets()};
+$('ltx').oninput=()=>setC({textX:num($('ltx').value,0)});$('lty').oninput=()=>setC({textY:num($('lty').value,0)});
+$('llx').oninput=()=>setC({logoX:num($('llx').value,0)});$('lly').oninput=()=>setC({logoY:num($('lly').value,0)});
+$('ltvert').onclick=()=>{setC({textVert:!content.textVert});fillTargets()};
+$('ltctr').onclick=()=>{setC({textX:0,textY:0});fillTargets()};
+$('pTxt').onclick=()=>{const l=cur();if(!l)return;setC({textTarget:l.id,textX:0,textY:0,textVert:l.h>l.w*1.5,text:content.text||'fade.solido'});toast(`O texto agora aparece na placa ${l.name}. Ajuste na aba Conteúdo → Textos.`)};
+$('pLg').onclick=()=>{const l=cur();if(!l)return;setC({logoTarget:l.id,logoX:0,logoY:0,logo:content.logo||'zoomin.simples'});toast(`A logo agora aparece na placa ${l.name}. Ajuste na aba Conteúdo → Logos.`)};
+$('lq').addEventListener('keydown',e=>{if(e.key==='Enter'&&libCat==='stock'&&$('lq').value.trim())pxSearch($('lq').value.trim(),true)});
+function pickLib(id){if(libCat==='bg')setBgVideo(null);content={...content,[libCat]:id};if(cfg.src!=='show')setSrc('show');else save();for(const b of $('lgrid').children){const cv=b.querySelector('canvas');b.setAttribute('aria-pressed',cv?cv.dataset.id===id:!id)}}
 for(const b of $('lcat').children)b.onclick=()=>{libCat=b.dataset.c;$('lq').value='';renderLib()};
-$('lq').addEventListener('input',renderLib);
+let lqT;$('lq').addEventListener('input',()=>{if(libCat==='stock'){clearTimeout(lqT);const q=$('lq').value.trim();if(q)lqT=setTimeout(()=>pxSearch(q,true),700);return}renderLib()});
 let ltT;$('ltv').addEventListener('input',()=>{content={...content,textValue:$('ltv').value.slice(0,60)};save();clearTimeout(ltT);ltT=setTimeout(renderLib,400)});
 $('ltc').addEventListener('input',()=>{content={...content,textColor:$('ltc').value};save();clearTimeout(ltT);ltT=setTimeout(renderLib,400)});
 $('lts').addEventListener('input',()=>{content={...content,textSize:num($('lts').value,1)};save()});
@@ -3320,8 +3404,10 @@ $('lls').addEventListener('input',()=>{content={...content,logoSize:num($('lls')
 $('lsp').addEventListener('input',()=>{content={...content,speed:num($('lsp').value,1)};save()});
 $('lfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const m=Math.min(1,512/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*m);c.height=Math.round(im.height*m);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);let d=c.toDataURL('image/webp',.9);if(!d.startsWith('data:image/webp'))d=c.toDataURL('image/png');setLogo(d);$('llabel').textContent='Trocar logo';if(!content.logo)content={...content,logo:'zoomin.brilho'};if(cfg.src!=='show')setSrc('show');const p=proj();if(p){p.updated=Date.now()}save();renderLib()};im.onerror=()=>toast('Não consegui abrir essa imagem.');im.src=u};
 $('ldel').onclick=()=>{setLogo(null);$('llabel').textContent='Enviar logo (PNG com fundo transparente fica melhor)';save()};
-function fillContentUI(){$('ltv').value=content.textValue||'';$('ltc').value=/^#[0-9a-f]{6}$/i.test(content.textColor)?content.textColor:'#ffffff';$('lts').value=content.textSize||1;$('lls').value=content.logoSize||1;$('lsp').value=content.speed||1;$('llabel').textContent=logoData?'Trocar logo':'Enviar logo (PNG com fundo transparente fica melhor)'}
-function cleanContent(c){c=c&&typeof c==='object'?c:{};const o={...DEF_CONTENT};for(const k of Object.keys(DEF_CONTENT))if(c[k]!==undefined)o[k]=c[k];o.textValue=String(o.textValue||'').slice(0,60);o.textSize=clamp(num(o.textSize,1),.3,2);o.logoSize=clamp(num(o.logoSize,1),.2,1.6);o.speed=clamp(num(o.speed,1),.2,3);for(const k of['bg','text','logo'])o[k]=typeof o[k]==='string'?o[k].slice(0,40):null;return o}
+function fillContentUI(){setBgVideo(content.bg&&content.bg.startsWith('px:')?content.bgVideo:null);drawShow.checked=0;$('ltv').value=content.textValue||'';$('ltc').value=/^#[0-9a-f]{6}$/i.test(content.textColor)?content.textColor:'#ffffff';$('lts').value=content.textSize||1;$('lls').value=content.logoSize||1;$('lsp').value=content.speed||1;$('llabel').textContent=logoData?'Trocar logo':'Enviar logo (PNG com fundo transparente fica melhor)'}
+function cleanContent(c){c=c&&typeof c==='object'?c:{};const o={...DEF_CONTENT};for(const k of Object.keys(DEF_CONTENT))if(c[k]!==undefined)o[k]=c[k];o.textValue=String(o.textValue||'').slice(0,60);o.textSize=clamp(num(o.textSize,1),.3,2);o.logoSize=clamp(num(o.logoSize,1),.2,1.6);o.speed=clamp(num(o.speed,1),.2,3);for(const k of['bg','text','logo'])o[k]=typeof o[k]==='string'?o[k].slice(0,40):null;for(const k of['textX','textY','logoX','logoY'])o[k]=clamp(num(o[k],0),-1,1);o.textVert=!!o.textVert;for(const k of['textTarget','logoTarget'])o[k]=typeof o[k]==='string'?o[k].slice(0,60):'';
+  const v=o.bgVideo;o.bgVideo=v&&typeof v==='object'&&typeof v.url==='string'&&/^https:\/\//.test(v.url)?{url:v.url.slice(0,500),thumb:String(v.thumb||'').slice(0,500),by:String(v.by||'').slice(0,80),link:String(v.link||'').slice(0,300)}:null;
+  if(o.bg&&o.bg.startsWith('px:')&&!o.bgVideo)o.bg='fluido.arthur';return o}
 
 // --- câmera e loop
 function front(){const yMid=leds.length?leds.reduce((a,l)=>a+l.y,0)/leds.length:4;orbit.target.set(0,yMid,0);const a=cam.aspect;cam.position.set(-5,yMid+2.5,a<0.9?38:a<1.3?33:23);orbit.update()}
